@@ -82,3 +82,9 @@ def test_duration_of_non_wav_is_zero(tmp_path: Path):
     path = tmp_path / "x.wav"
     path.write_bytes(b"garbage")
     assert wav_duration(path) == 0.0
+
+
+def test_whisper_can_decode_wav(sine_wav: Path):
+    from faster_whisper.audio import decode_audio
+
+    assert len(decode_audio(str(sine_wav))) == pytest.approx(32000, abs=16)

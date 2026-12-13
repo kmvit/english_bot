@@ -160,7 +160,7 @@ async def on_voice(
             try:
                 assessment = await service.transcribe(wav_path, message.from_user.id, seconds)
             except SpeechError as exc:
-                log.error("Azure Speech недоступен: %s", exc)
+                log.error("Ошибка распознавания речи: %s", exc)
                 await message.answer(SPEECH_DOWN)
                 return
 
