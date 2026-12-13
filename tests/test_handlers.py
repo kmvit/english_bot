@@ -1287,3 +1287,13 @@ async def test_public_telegram_private_chats_only(config, db, session, telegram_
     await dp.feed_raw_update(telegram_bot, callback_update("cfg:model:gpt", STRANGER, update_id=4))
     assert (await db.get_profile(STRANGER)).teacher_model == "gpt"
     assert await db.get_profile(USER) is None
+
+
+async def test_quests_show_real_progress_without_giving_points(dispatcher, telegram_bot, session, db):
+    await dispatcher.feed_raw_update(telegram_bot, text_update("/topic trips"))
+    await dispatcher.feed_raw_update(telegram_bot, text_update("/quests", update_id=2))
+    assert "· 0 XP" in session.texts()[-1]
+    await dispatcher.feed_raw_update(telegram_bot, text_update("Good evening", update_id=3))
+    await dispatcher.feed_raw_update(telegram_bot, text_update("/quests", update_id=4))
+    assert "Реплики 1/3" in session.texts()[-1]
+    assert "Задания дня" in session.texts()[-1]

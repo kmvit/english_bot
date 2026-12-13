@@ -227,3 +227,106 @@ input[type=checkbox]{accent-color:var(--teal);width:22px;height:22px}
 #partnerError{display:block;color:#a34121;margin-bottom:4px}
 #sampleName,#practiceName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 @media(max-width:355px){#partner{padding:0 13px}.voiceList button{font-size:14px;padding:0 6px}#partner h2{font-size:20px}}
+
+/* Задания и игровой опыт */
+#quests{padding-bottom:16px}
+.questHead{margin-bottom:8px}
+#rules{font-size:14px;color:var(--teal)}
+#journey{border-radius:20px;background:linear-gradient(90deg,#103f3f 0%,#103f3fed 26%,#103f3f00 87%),url(/trip.svg) center 54%/cover;color:white;overflow:hidden;position:relative;isolation:isolate}
+.trailInfo{padding:17px 19px 36px}
+#rank{color:#bde9d5;font-size:14px;font-weight:650}
+#titleRank{font-size:27px;line-height:1.2;margin:2px 0 8px}
+#xpLine{font-weight:600;font-size:14px}
+.trackXP{position:absolute;left:18px;right:18px;bottom:17px;background:#ffffff60;border-radius:9px;overflow:hidden;height:8px}
+.trackXP i{display:block;background:#ffd368;height:100%;border-radius:inherit}
+.streakTitle{margin-top:18px}
+.streakTitle b{display:flex;align-items:center;gap:7px;font-size:18px;letter-spacing:-.3px}
+.streakTitle svg{width:23px;height:26px}
+#week{display:flex;justify-content:space-between;padding:10px 0 16px;border-bottom:1px solid var(--hair)}
+#week div{display:grid;justify-items:center;gap:5px}
+#week b{display:grid;place-items:center;background:#edf2ec;border-radius:50%;width:34px;aspect-ratio:1;font-size:14px;color:var(--muted)}
+#week .trained b{background:var(--teal);color:#fff}
+#week .activeDay b{background:#ffefe4;border:2px solid #ff7846;color:#9a390b}
+#week svg{width:18px}
+.taskTitle h3{margin:16px 0 10px}
+.taskTitle small,.points{font-weight:650;color:var(--teal)}
+.quest{display:flex;width:100%;gap:13px;text-align:left;padding:10px 0;font-size:16px}
+.symbol{width:44px;height:44px;background:#e2f1ec;display:grid;place-items:center;border-radius:15px;color:#176455;flex:none}
+.voices .symbol{background:#ffe9db;color:#9f461b}
+.words .symbol{background:#eae6fa;color:#5d4a95}
+.complete .symbol{background:#176455;color:white}
+.taskBody{flex:1;min-width:0}
+.taskBody small{display:block;font-weight:450;margin-top:3px;overflow-wrap:anywhere}
+.taskBody .used{text-decoration:line-through}
+.points{font-size:14px;white-space:nowrap}
+.taskMeter{display:block;background:#ebefe9;height:6px;border-radius:5px;margin-top:6px}
+.taskMeter span{height:100%;display:block;border-radius:inherit;background:#2d947e}
+#prize{display:flex;align-items:center;gap:13px;background:#fff2d4;border-radius:16px;padding:10px 13px;margin:10px 0 14px}
+#prize svg{width:60px;height:51px}
+#prize small,#xpSummary small{display:block}
+#prize.won{background:#e1f2e9}
+.won #lid{transform:translate(-5px,-6px) rotate(-7deg);transform-origin:10px 30px}
+#questLink,.xpGain,#xpSummary{color:var(--teal);font-size:14px;width:100%;border-radius:13px;background:#e8f3eb;min-height:38px;padding:6px 10px}
+#xpSummary{margin:14px 0}
+#xpSummary span:last-child{margin-left:auto}
+.xpGain{width:auto;align-self:center;min-height:30px;font-size:13px;padding:6px 12px;color:#803812;background:#ffecd7}
+nav{gap:2px}
+nav button{min-width:0;font-size:11px}
+@media(max-width:360px){#week b{width:30px}.questHead h1{font-size:22px}.quest{font-size:14px}.taskTitle h3{font-size:16px}nav{margin-left:-10px;margin-right:-10px}nav button{font-size:10px}}
+@media(max-height:900px){
+  .trailInfo{padding:13px 17px 29px}
+  .trackXP{bottom:13px}
+  #titleRank{margin-bottom:4px}
+  #week{padding:6px 0 12px}
+  .streakTitle{margin-top:12px}
+  .taskTitle h3{margin:12px 0 5px}
+  .quest{padding:7px 0}
+  #prize{padding:6px 12px;margin:9px 0 10px}
+}
+@media(max-height:790px){
+  .questHead{margin-bottom:3px}
+  .trailInfo{padding:10px 15px 26px}
+  #titleRank{font-size:23px}
+  #week b{width:29px}
+  #prize svg{width:47px;height:42px}
+  #playToday{height:48px}
+}
+@media(max-height:690px){
+  #week{padding-bottom:7px}
+  #week div{gap:3px}
+  .quest{padding:5px 0}
+  #week b{width:26px}
+  #prize{margin:5px 0 8px}
+  #prize small{font-size:12px}
+  .trailInfo{padding:8px 14px 24px}
+  #rank,#xpLine{font-size:12px}
+  .taskTitle h3,.streakTitle{margin-top:7px}
+}
+
+#gameEntry{display:flex;margin:10px auto 0;color:var(--teal);font-size:15px}
+#gameEntry+.demo{margin-top:14px}
+@media(prefers-reduced-motion:no-preference){
+  .xpGain{animation:xpIn .28s ease-out}
+  .trackXP i,.taskMeter span{transition:width .4s ease-out}
+  @keyframes xpIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+}
+
+#memory{max-height:90dvh;overscroll-behavior:contain;padding:0 20px 14px}
+#memory>.row:first-child{position:sticky;top:0;background:var(--paper);padding:10px 0}
+#memory h2,#editNote h2{font-size:21px;margin:0}
+#memory p,#editNote p{font-size:14px;color:var(--muted)}
+#bond{background:var(--teal);color:white;border-radius:18px;padding:16px;overflow-wrap:anywhere;font-size:14px}
+#bond small{color:#dcf4eb}
+#bondSteps{display:flex;gap:5px;margin:10px 0}
+#bondSteps i{height:5px;flex:1;background:#ffffff40;border-radius:4px}
+#bondSteps .filled{background:#ff986e}
+#toggleMemory,#noteList button,#saveNote{color:var(--teal);font-size:14px}
+#toggleMemory{background:#edf1ed;border-radius:14px;padding:0 10px}
+#toggleMemory[aria-checked=true]{background:#c9efdb}
+#noteList article,#noteList>p{border-radius:16px;padding:12px 14px;background:#edf5f1;margin:10px 0;overflow-wrap:anywhere}
+#noteList article p{margin:5px 0 0;font-size:16px;color:var(--ink)}
+#noteList article div{display:flex;gap:20px}
+#noteList button:last-child,#clearMemory,#noteError{color:#a34121;font-size:14px}
+#noteText{font:inherit;width:100%;border-radius:12px;border:1px solid #bdd0ca;padding:10px}
+#memoryStatus{display:block}
+@media(max-width:355px){#memory{padding:0 13px 10px}#memory h2{font-size:18px}#toggleMemory{font-size:13px}}

@@ -7,6 +7,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
+from .. import passport, game
 from ..config import Config
 from ..costs import LLM, STT, TTS, format_usd
 from ..db import Database, month_start
@@ -23,6 +24,47 @@ KIND_RU = {
 async def cmd_mistakes(message: Message, db: Database) -> None:
     errors = await db.top_errors(message.from_user.id, limit=10)
     await message.answer(render_mistakes(errors))
+
+
+async def cmd_passport(message: Message, db: Database, config: Config) -> None:
+    uid = message.from_user.id
+    progress = await game.status(db, uid, config.timezone)
+    book = await passport.collect(db, uid, progress)
+    earned = [b["title"] for b in book["badges"] if b["day"]]
+    stamps = [s for s in book["stamps"] if s["day"]]
+    lines = [
+        "<b>Паспорт путешественника</b>",
+        f"Уровень {progress['level']} · {progress['total']} XP · Монеты: {book['balance']}",
+        f"Лондон: {len(stamps)} из 5 · ★ {sum(s['stars'] for s in stamps)}/15",
+    ]
+    if book["londonDay"]:
+        lines.append("Штамп Лондона · " + book["londonDay"])
+    lines.append(f"\n<b>Достижения · {len(earned)}/{len(book['badges'])}</b>")
+    lines.extend(earned or ["Ответь по-английски, чтобы открыть первую награду."])
+    await message.answer("\n".join(lines))
+
+
+async def cmd_quests(message: Message, service: TeacherService) -> None:
+    g = await service.game_status(message.from_user.id)
+    lines = [
+        f"<b>Задания дня · {g['completed']}/3</b>",
+        f"Игровой уровень {g['level']} · {g['total']} XP",
+        f"Серия в днях — {g['streak']} · Рекорд — {g['best']}",
+        "",
+    ]
+    names = {"turns": "Реплики", "voices": "Голосовые", "words": "Слова дня"}
+    for key, task in g["tasks"].items():
+        mark = "✅" if task["done"] else "▫️"
+        lines.append(f"{mark} {names[key]} {task['count']}/{task['goal']} · +{task['xp']} XP")
+    for item in g["focus"]:
+        label = escape(item["word"])
+        if item["meaning"]:
+            label += " — " + escape(item["meaning"][:80])
+        lines.append(f"<s>{label}</s>" if item["done"] else label)
+    caption = "Сундук открыт" if g["completed"] == 3 else "Бонус за все задания"
+    lines.append(f"\n🎁 {caption} · +{g['bonus']} XP")
+    lines.append("Засчитываются разные реплики от двух английских слов.")
+    await message.answer("\n".join(lines))
 
 
 async def cmd_progress(
@@ -85,6 +127,8 @@ async def cmd_cost(message: Message, db: Database, config: Config) -> None:
 
 def build() -> Router:
     router = Router(name="stats")
+    router.message.register(cmd_passport, Command("passport"))
+    router.message.register(cmd_quests, Command("quests"))
     router.message.register(cmd_mistakes, Command("mistakes"))
     router.message.register(cmd_progress, Command("progress"))
     router.message.register(cmd_words, Command("words"))

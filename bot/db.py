@@ -22,6 +22,54 @@ CREATE TABLE IF NOT EXISTS profile (
     updated_at        TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS friendship (
+    user_id INTEGER PRIMARY KEY REFERENCES profile(user_id) ON DELETE CASCADE,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 0,
+    cutoff INTEGER NOT NULL DEFAULT 0,
+    turns INTEGER NOT NULL DEFAULT 0,
+    days INTEGER NOT NULL DEFAULT 0,
+    last_day TEXT,
+    notes TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS coin_ledger (
+    user_id INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    day TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK(amount != 0),
+    title TEXT NOT NULL,
+    PRIMARY KEY (user_id, event)
+);
+
+CREATE TABLE IF NOT EXISTS london (
+    user_id INTEGER NOT NULL,
+    scene TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    step INTEGER NOT NULL,
+    history TEXT NOT NULL,
+    hinted INTEGER NOT NULL,
+    voiced INTEGER NOT NULL,
+    best INTEGER NOT NULL,
+    last_stars INTEGER NOT NULL,
+    day TEXT,
+    xp INTEGER NOT NULL,
+    PRIMARY KEY(user_id,scene)
+);
+
+CREATE TABLE IF NOT EXISTS game_days (
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    goal INTEGER NOT NULL,
+    focus TEXT NOT NULL,
+    hits TEXT NOT NULL DEFAULT '[]',
+    seen TEXT NOT NULL DEFAULT '[]',
+    turns INTEGER NOT NULL DEFAULT 0,
+    voices INTEGER NOT NULL DEFAULT 0,
+    xp INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(user_id, day)
+);
+
 CREATE TABLE IF NOT EXISTS daily_usage (
     user_id INTEGER NOT NULL,
     day TEXT NOT NULL,
@@ -125,6 +173,7 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("profile", "paid_until", "INTEGER NOT NULL DEFAULT 0"),
     ("profile", "ref_code", "TEXT"),
     ("profile", "referred_by", "INTEGER"),
+    ("profile", "cover", "TEXT NOT NULL DEFAULT 'pine'"),
     ("profile", "display_name", "TEXT"),
     ("profile", "daily_time", "TEXT"),
     ("profile", "daily_last_sent", "TEXT"),
@@ -243,6 +292,7 @@ class Database:
 
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)
+        self.memory_lock = asyncio.Lock()
         self.quota_lock = asyncio.Lock()
         self._conn: aiosqlite.Connection | None = None
 
@@ -399,12 +449,12 @@ class Database:
         )
         await self.conn.commit()
 
-    async def get_history(self, user_id: int, limit: int) -> list[dict[str, str]]:
+    async def get_history(self, user_id: int, limit: int, *, after: int = 0) -> list[dict[str, str]]:
         """Последние `limit` реплик в хронологическом порядке."""
         async with self.conn.execute(
-            "SELECT role, content FROM messages WHERE user_id = ? "
+            "SELECT role, content FROM messages WHERE user_id = ? AND id > ? "
             "ORDER BY id DESC LIMIT ?",
-            (user_id, limit),
+            (user_id, after, limit),
         ) as cursor:
             rows = await cursor.fetchall()
         return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
@@ -770,9 +820,14 @@ class Database:
             "errors": errors,
         }
 
-    async def recent_topics(self, user_id: int, limit: int = 6) -> list[str]:
+    async def recent_topics(self, user_id: int, limit: int = 6, *, after: int = 0) -> list[str]:
         """Последние реплики ученика — чтобы утренний вопрос цеплялся за них."""
-        return await self.recent_user_messages(user_id, limit)
+        async with self.conn.execute(
+            "SELECT content FROM messages WHERE user_id=? AND role='user' AND id>? "
+            "AND created_at>=? ORDER BY id DESC LIMIT ?",
+            (user_id, after, _ts(utc_now() - timedelta(days=3)), limit),
+        ) as cursor:
+            return [row["content"] for row in reversed(await cursor.fetchall())]
 
     # --- расходы -------------------------------------------------------
 

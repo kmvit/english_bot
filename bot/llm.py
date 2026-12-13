@@ -9,6 +9,7 @@ from typing import Any, Sequence
 
 import openai
 
+from . import memory
 from .config import Config
 from .levels import guidance
 from .costs import TokenUsage
@@ -104,6 +105,8 @@ class LLMResult:
     usage: TokenUsage
     model: str
     transcript: str | None = None
+    evidence: str | None = None
+    memory: dict | None = None
 
 
 GEMINI_SCHEMA = {
@@ -182,6 +185,8 @@ class Teacher:
         known_words: Sequence[str] = (),
         *,
         audio: bytes | None = None,
+        scene: str | None = None,
+        friendship: memory.Friendship | None = None,
     ) -> LLMResult:
         content: Any = user_turn
         if audio is not None:
@@ -214,6 +219,21 @@ class Teacher:
         schema = {**schema, "properties": {**fields, "reply": {
             **fields["reply"], "description": fields["reply"]["description"] + " " + guidance(profile.level)
         }}}
+        if friendship and not scene:
+            messages[1]["content"] += "\n" + friendship.context()
+            if friendship.enabled:
+                messages[1]["content"] += memory.EXTRACT
+                schema["properties"]["memory"] = memory.FIELD
+                schema["required"] = [*schema["required"], "memory"]
+        if scene:
+            messages[0]["content"] += "\n# Current roleplay\n" + scene
+            schema = {
+                **schema,
+                "properties": {**schema["properties"], "evidence": {
+                    "type": "string", "description": "Exact student quote proving current goal, or empty."
+                }},
+                "required": [*schema["required"], "evidence"],
+            }
         response, model = await self._create(
             messages=messages,
             max_tokens=MAX_REPLY_TOKENS,
@@ -224,8 +244,12 @@ class Teacher:
         parsed = parse_teacher_reply(text)
         if not parsed.raw_json_ok:
             log.warning("Ответ модели не разобран как JSON, показываю как текст")
-        transcript = _loads_object(text).get("transcript") if audio is not None else None
+        payload = _loads_object(text) if audio is not None or scene or friendship else {}
+        transcript = payload.get("transcript")
+        evidence = payload.get("evidence")
         return LLMResult(
+            memory=payload.get("memory") if friendship and friendship.enabled and not scene else None,
+            evidence=evidence if isinstance(evidence, str) else None,
             transcript=transcript.strip() if isinstance(transcript, str) else None,
             reply=parsed,
             usage=TokenUsage.from_response(getattr(response, "usage", None)),

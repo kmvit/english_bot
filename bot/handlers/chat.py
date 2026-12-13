@@ -42,6 +42,7 @@ async def _reply_turn(
     llm_turn: str,
     history_entry: str,
     *,
+    topic_request: bool = False,
     wav_path: Path | None = None,
     duration: float = 0.0,
     user_id: int | None = None,
@@ -55,7 +56,8 @@ async def _reply_turn(
     async with ChatActionSender.typing(bot=message.bot, chat_id=message.chat.id):
         try:
             result = await service.handle_turn(
-                user_id, llm_turn, history_entry, wav_path=wav_path, duration=duration
+                user_id, llm_turn, history_entry, wav_path=wav_path, duration=duration,
+                topic_request=topic_request,
             )
         except NoSpeech:
             await message.answer(NOT_RECOGNIZED)
@@ -105,6 +107,7 @@ async def _start_topic(
         build_topic_turn(topic),
         f"Let's talk about {topic}.",
         user_id=user_id,
+        topic_request=True,
     )
 
 

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 from pathlib import Path
 
+from . import game, memory, missions
 from .access import metered
 from .assessment import Assessment
 from .config import Config
@@ -81,6 +82,8 @@ class TurnResult:
     hint: str = ""
     spoken_translation: str = ""
     tone: str = "neutral"
+    reward: dict | None = None
+    mission: dict | None = None
     student_text: str = ""
     feedback: str = ""
 
@@ -136,6 +139,9 @@ class TeacherService:
         self._teacher = teacher
         self._speech = speech
 
+    async def game_status(self, user_id: int) -> dict:
+        return await game.status(self._db, user_id, self._config.timezone)
+
     async def _fit_reply(self, profile: Profile, reply: TeacherReply, *, daily: bool = False) -> None:
         spec = rules(profile.level)
         if not reply.reply or spec.fits(reply.reply):
@@ -173,13 +179,26 @@ class TeacherService:
         assessment: Assessment | None = None,
         *,
         prompt: str | None = None,
+        topic_request: bool = False,
+        mission: missions.Run | None = None,
         wav_path: Path | None = None,
         duration: float = 0.0,
     ) -> TurnResult:
         """Один ход диалога. Бросает LLMError, если модель недоступна."""
         profile = await self._db.ensure_profile(user_id)
         recurring = await self._db.top_errors(user_id, limit=5)
-        history = await self._db.get_history(user_id, self._config.history_limit)
+        extra = {}
+        if mission:
+            if mission.uid != user_id:
+                raise missions.MissionConflict()
+            history = [{"role": "assistant", "content": mission.scene.opening}, *mission.history]
+            extra["scene"] = mission.instruction()
+        else:
+            friendship = await memory.load(self._db, user_id, self._config.timezone)
+            history = await self._db.get_history(user_id, self._config.history_limit, after=friendship.cutoff)
+            if not prompt and not topic_request:
+                friendship.topic = history_entry
+                extra["friendship"] = friendship
         known = await self._db.recent_words(user_id, limit=KNOWN_WORDS_IN_PROMPT)
 
         if prompt:
@@ -191,13 +210,14 @@ class TeacherService:
             audio = await asyncio.to_thread(wav_path.read_bytes) if wav_path else None
             try:
                 candidate = await teacher.reply(
-                    profile, recurring, history, llm_turn, words, audio=audio
+                    profile, recurring, history, llm_turn, words, audio=audio, **extra
                 )
             except LLMError:
                 log.warning("Gemini недоступен, пробую GPT")
             else:
                 await self._log_llm(user_id, candidate.usage, candidate.model)
                 if (candidate.reply.raw_json_ok and candidate.reply.reply
+                        and (not mission or candidate.evidence is not None)
                         and (wav_path is None or candidate.transcript)):
                     result = candidate
                     if wav_path is not None:
@@ -219,24 +239,53 @@ class TeacherService:
                 history_entry = assessment.transcript
                 short = is_short_answer(history_entry, self._config.short_answer_words)
                 llm_turn = build_voice_turn(assessment, short)
-            result = await self._teacher.reply(profile, recurring, history, llm_turn, words)
+            result = await self._teacher.reply(profile, recurring, history, llm_turn, words, **extra)
             await self._log_llm(user_id, result.usage, result.model)
 
         reply = result.reply
-        await self._fit_reply(profile, reply)
+        if mission and reply.reply and not rules(profile.level).fits(reply.reply):
+            # Упрощение общего диалога может увести персонажа с маршрута.
+            passed = missions.evidence_matches(result.evidence or "", history_entry)
+            cue = mission.step if passed else mission.step - 1
+            if cue < 0:
+                reply.reply, reply.reply_ru = mission.scene.opening, ""
+            else:
+                reply.reply, reply.reply_ru = missions.LINES[mission.scene.key][cue]
+            reply.new_words.clear()
+        else:
+            await self._fit_reply(profile, reply)
         if not profile.translate_replies:
             reply.reply_ru = ""
-        if prompt:
-            await self._db.add_message(user_id, "assistant", prompt)
-        await self._db.add_message(user_id, "user", history_entry)
-        if reply.reply:
-            await self._db.add_message(user_id, "assistant", reply.reply)
+        outcome = None
+        if mission:
+            if not reply.raw_json_ok or not reply.reply or result.evidence is None:
+                raise LLMError("Нет ответа персонажа или оценки цели")
+            outcome = await missions.advance(
+                self._db, mission, history_entry, result.evidence, reply,
+                assessment is not None, self._config.timezone,
+            )
+        else:
+            if prompt:
+                await self._db.add_message(user_id, "assistant", prompt)
+            await self._db.add_message(user_id, "user", history_entry)
+            if reply.reply:
+                await self._db.add_message(user_id, "assistant", reply.reply)
+                if not prompt and not topic_request and reply.raw_json_ok and history_entry.strip():
+                    await memory.record(self._db, user_id, self._config.timezone, friendship,
+                                        history_entry.strip(), result.memory)
 
         if reply.new_errors:
             await self._db.record_errors(
                 user_id,
                 [(error.type, error.description) for error in reply.new_errors],
                 example=history_entry[:300],
+            )
+
+        reward = None
+        if not topic_request and reply.reply and reply.raw_json_ok:
+            reward = await game.award(
+                self._db, user_id, self._config.timezone,
+                "voice" if assessment is not None else "text", history_entry,
             )
 
         if reply.new_words:
@@ -269,6 +318,8 @@ class TeacherService:
         return TurnResult(
             text=render_reply(reply, include_conversation=not voice_only),
             student_text=history_entry,
+            reward=reward,
+            mission=outcome,
             feedback=render_reply(reply, include_conversation=False),
             spoken_text=reply.reply,
             spoken_translation=reply.reply_ru if profile.translate_replies else "",
@@ -347,9 +398,10 @@ class TeacherService:
     async def daily_question(self, user_id: int) -> str:
         """Сгенерировать утренний вопрос с опорой на последние разговоры."""
         profile = await self._db.ensure_profile(user_id)
-        recent = await self._db.recent_topics(user_id, limit=6)
+        friendship = await memory.load(self._db, user_id, self._config.timezone)
+        recent = await self._db.recent_topics(user_id, limit=6, after=friendship.cutoff)
         text, usage, model = await self._teacher.for_profile(profile).plain(
-            DAILY_QUESTION_SYSTEM + "\n" + voice_guidance(profile),
+            DAILY_QUESTION_SYSTEM + "\n" + voice_guidance(profile) + "\n" + friendship.context(),
             build_daily_turn(profile.level, profile.interests, recent),
             max_tokens=256,
         )
@@ -361,6 +413,7 @@ class TeacherService:
             # Вопрос — часть беседы: без записи в историю ответ ученика
             # прилетит модели без контекста, на который он отвечает.
             await self._db.add_message(user_id, "assistant", text)
+            await memory.record(self._db, user_id, self._config.timezone, friendship)
         return text
 
     async def weekly_digest(self, user_id: int) -> str | None:
@@ -445,6 +498,12 @@ class TeacherService:
             await self._db.record_word_drill_result(user_id, int(exercise["word_id"]), correct)
         elif exercise.get("error_id"):
             await self._db.record_drill_result(user_id, int(exercise["error_id"]), correct)
+        if correct:
+            for key in ("word_id", "error_id"):
+                if exercise.get(key):
+                    await game.award(self._db, user_id, self._config.timezone,
+                                     "drill", f"{key}:{exercise[key]}")
+                    break
         return correct, feedback
 
     # --- голос ----------------------------------------------------------

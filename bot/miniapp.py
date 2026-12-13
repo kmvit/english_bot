@@ -19,6 +19,7 @@ from aiogram.types import MenuButtonWebApp, WebAppInfo
 from aiogram.utils.web_app import WebAppUser, safe_parse_webapp_init_data
 from aiohttp import web
 
+from . import game, memory, missions, passport
 from .access import AccessDenied, blocked, manage, overview, plan
 from .audio import AudioError, _run_ffmpeg, wav_duration
 from .config import Config
@@ -57,7 +58,12 @@ async def dashboard(db: Database, uid: int, config: Config) -> dict:
     counts = await db.voice_days(uid, week[0], tz)
     fluency = await db.fluency_progress(uid, 7)
     words = await db.recent_words(uid, 8)
+    progress = await game.status(db, uid, config.timezone)
     return {
+        "london": await missions.chapter(db, uid),
+        "game": progress,
+        "friendship": (await memory.load(db, uid, config.timezone)).public(),
+        "passport": await passport.collect(db, uid, progress),
         "access": await plan(db, uid, config),
         "name": profile.display_name, "interests": profile.interests or "",
         "speed": rules(profile.level).speed,
@@ -101,6 +107,8 @@ async def decode_voice(payload: bytes, media: str, folder: Path, config: Config)
 
 def create_app(config: Config, db: Database, service: TeacherService, *, bot_name: str = "") -> web.Application:
     active: set[int] = set()
+    introductions: dict[tuple, str] = {}
+    opening_lock = asyncio.Lock()
     capacity = asyncio.Semaphore(4)
 
     @web.middleware
@@ -115,6 +123,8 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
                 raise web.HTTPForbidden()
         try:
             result = await handler(request)
+        except missions.MissionConflict:
+            raise web.HTTPConflict() from None
         except AccessDenied as exc:
             raise web.HTTPPaymentRequired(text=str(exc)) from None
         result.headers.update({
@@ -201,6 +211,16 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
                                 tutor_style=choice["style"], custom_style=custom)
         return await state(request)
 
+    async def manage_memory(request):
+        uid = request["uid"]
+        try:
+            body = await request.json()
+            await db.ensure_profile(uid)
+            await memory.change(db, uid, config.timezone, body)
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        return await state(request)
+
     async def settings(request):
         values = {"teacher_model": ("gemini", "gpt"), "tutor_style": tuple(k for k in CHARACTERS if k != "custom"),
                   "level": tuple(LEVELS)}
@@ -221,6 +241,35 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
         await db.update_profile(uid, **body)
         return await state(request)
 
+    async def shop(request):
+        uid = request["uid"]
+        try:
+            body = await request.json()
+            if not isinstance(body, dict) or set(body) != {"item"} or not isinstance(body["item"], str):
+                raise web.HTTPBadRequest()
+            await db.ensure_profile(uid)
+            await passport.spend(db, uid, body["item"], config.timezone)
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        except passport.Unavailable:
+            raise web.HTTPConflict() from None
+        return await state(request)
+
+    async def mission_action(request):
+        uid = request["uid"]
+        if uid in active:
+            raise web.HTTPTooManyRequests()
+        try:
+            data = await request.json()
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        if not isinstance(data, dict) or data.get("action") not in ("hint", "replay"):
+            raise web.HTTPBadRequest()
+        hint = await missions.help_or_replay(
+            db, uid, data.get("id"), data.get("revision"), data["action"]
+        )
+        return web.json_response({"hint": hint, "london": await missions.chapter(db, uid)})
+
     async def turn(request):
         uid = request["uid"]
         if uid in active:
@@ -232,46 +281,84 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
         finally:
             active.discard(uid)
 
+    async def voice_mp3(uid, text, folder, translation="", tone="neutral"):
+        try:
+            voice = await service.voice_answer(uid, text, folder, translation=translation, tone=tone)
+            if voice:
+                mp3 = folder / "response.mp3"
+                await _run_ffmpeg(config.ffmpeg_bin, ["-i", str(voice), "-b:a", "80k", str(mp3)])
+                return base64.b64encode(mp3.read_bytes()).decode("ascii")
+        except (AudioError, OSError, SpeechError):
+            log.warning("Mini App: озвучка недоступна")
+        return None
+
+    async def opening(request):
+        uid = request["uid"]
+        try:
+            body = await request.json()
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        key = body.get("id") if isinstance(body, dict) else None
+        if not isinstance(key, str) or key not in missions.SCENES:
+            raise web.HTTPBadRequest()
+        chapter = await missions.chapter(db, uid)
+        item = next(s for s in chapter["items"] if s["id"] == key)
+        if not item["unlocked"]:
+            raise web.HTTPForbidden()
+        profile = await db.ensure_profile(uid)
+        cache_key = (key, profile.voice_en, profile.level)
+        async with opening_lock:
+            if cache_key not in introductions:
+                with tempfile.TemporaryDirectory(prefix="opening-") as tmp:
+                    sound = await voice_mp3(uid, item["opening"], Path(tmp))
+                    if not sound:
+                        raise web.HTTPServiceUnavailable()
+                    introductions[cache_key] = sound
+            return web.json_response({"audio": introductions[cache_key]})
+
     async def process_turn(request, uid):
+        mission = None
+        if "X-Mission" in request.headers:
+            try:
+                revision = int(request.headers.get("X-Revision", ""))
+            except ValueError:
+                raise web.HTTPBadRequest() from None
+            mission = await missions.load(db, uid, request.headers["X-Mission"], revision)
         payload = await request.read()
         with tempfile.TemporaryDirectory(prefix="mini-") as tmp:
             folder = Path(tmp)
             context = {
                 "trip": "Wait, really? You went there on your own? How did it go?",
                 "peak": "You did it! How did you feel when you finally got there?",
-            }.get(request.headers.get("X-Practice"))
+            }.get(request.headers.get("X-Practice")) if not mission else None
             try:
                 if request.content_type == "text/plain":
                     text = payload.decode("utf-8", errors="replace").strip()
                     if not 1 <= len(text) <= 2000:
                         raise web.HTTPBadRequest()
                     short = is_short_answer(text, config.short_answer_words)
-                    result = await service.handle_turn(uid, build_text_turn(text, short), text, prompt=context)
+                    result = await service.handle_turn(uid, build_text_turn(text, short), text, prompt=context, mission=mission)
                 else:
                     wav, duration = await decode_voice(payload, request.content_type, folder, config)
-                    result = await service.handle_turn(uid, "", "", wav_path=wav, duration=duration, prompt=context)
+                    result = await service.handle_turn(uid, "", "", wav_path=wav, duration=duration, prompt=context, mission=mission)
             except (NoSpeech, AudioError, SpeechError):
                 raise web.HTTPUnprocessableEntity() from None
             except LLMError:
                 raise web.HTTPServiceUnavailable() from None
             sound = None
             if result.voice_enabled:
-                try:
-                    voice = await service.voice_answer(uid, result.spoken_text, folder,
-                        translation=result.spoken_translation, tone=result.tone)
-                    if voice:
-                        mp3 = folder / "response.mp3"
-                        await _run_ffmpeg(config.ffmpeg_bin, ["-i", str(voice), "-b:a", "80k", str(mp3)])
-                        sound = base64.b64encode(mp3.read_bytes()).decode("ascii")
-                except (AudioError, OSError, SpeechError):
-                    log.warning("Mini App: озвучка недоступна")
+                sound = await voice_mp3(uid, result.spoken_text, folder,
+                                        result.spoken_translation, result.tone)
             return web.json_response({
+                "london": await missions.chapter(db, uid) if mission else None,
+                "mission": result.mission,
+                "reward": result.reward,
                 "student": result.student_text, "reply": result.spoken_text,
                 "translation": result.spoken_translation, "only": result.voice_only,
                 "feedback": unescape(re.sub(r"<[^>]+>", "", result.feedback)),
                 "audio": sound, "voiceEnabled": result.voice_enabled,
             })
-    for route in ("/", "/app.css", "/app.js", "/trip.svg", "/sarah.mp3", "/kira.mp3", "/peak-en.mp3", "/peak-ru.mp3"):
+    for route in ("/", "/app.css", "/app.js", "/passport.js", "/passport.css", "/game.js", "/london.js", "/london.css", "/london.svg", "/trip.svg", "/sarah.mp3", "/kira.mp3", "/peak-en.mp3", "/peak-ru.mp3"):
         app.router.add_get(route, page)
     for style in ("neutral", "casual", "savage"):
         for lang in ("en", "ru"):
@@ -284,6 +371,10 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
     app.router.add_post("/api/admin", admin_change)
     app.router.add_post("/api/account", account)
     app.router.add_post("/api/settings", settings)
+    app.router.add_post("/api/memory", manage_memory)
+    app.router.add_post("/api/shop", shop)
+    app.router.add_post("/api/mission", mission_action)
+    app.router.add_post("/api/opening", opening)
     app.router.add_post("/api/turn", turn)
     return app
 

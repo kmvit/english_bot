@@ -2,6 +2,11 @@
 const $ = id => document.getElementById(id);
 const tg = window.Telegram?.WebApp;
 const icons = {
+  heart:'M20 5a5 5 0 0 0-8 1 5 5 0 0 0-8 6l8 8 8-8a5 5 0 0 0 0-7Z',
+  ...sceneIcons,
+  ...passportIcons,
+  star:'M12 2l3 6.5 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-5 7-1z',
+  check:'M5 12l5 5 10-11',
   person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0Z',
   wave:'M3 10v4m4.5-8v12M12 3v18m4.5-14v10m4.5-7v4',
   sliders:'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
@@ -22,12 +27,16 @@ const node=(tag,text,cls='')=>{const el=document.createElement(tag);el.textConte
 let state,tab='welcome',busy=false,lesson=false,rec,stream,timer,clip,discard=false;
 const local=!!window.localInit;
 const auth=tg?.initData || window.localInit || '';
-const messages={402:'Пробные ответы закончились. Для продолжения нужен Pro.',400:'Проверь длину сообщения или записи.',401:'Открой приложение заново из меню бота.',403:'Нет доступа к этому профилю.',413:'Запись слишком большая. Сократи её.',415:'Этот формат записи не поддерживается.',422:'Не удалось разобрать речь. Попробуй ещё раз.',429:'Предыдущий ответ ещё готовится.',503:'Преподаватель временно недоступен.'};
+const messages={409:'Миссия изменилась. Открой её заново на карте.',402:'Пробные ответы закончились. Для продолжения нужен Pro.',400:'Проверь длину сообщения или записи.',401:'Открой приложение заново из меню бота.',403:'Нет доступа к этому профилю.',413:'Запись слишком большая. Сократи её.',415:'Этот формат записи не поддерживается.',422:'Не удалось разобрать речь. Попробуй ещё раз.',429:'Предыдущий ответ ещё готовится.',503:'Преподаватель временно недоступен.'};
 async function api(path,body){
   const headers={'X-Telegram-Init-Data':auth};
-  if(lesson && path==='turn')headers['X-Practice']=lesson;
+  if(missionId && path==='turn'){
+    headers['X-Mission']=missionId;
+    headers['X-Revision']=String(currentScene().revision)
+  }else if(lesson && path==='turn')headers['X-Practice']=lesson;
   const res=await fetch('/api/'+path,{headers,method:body?'POST':'GET',body,cache:'no-store'});
   if(res.status===402&&path==='turn')await refresh();
+  if(path==='shop'&&res.status===409)throw Error('Не хватает монет или покупка уже недоступна.');
   if(!res.ok)throw Error(messages[res.status]||'Не удалось загрузить ответ. Проверь соединение.');
   return res.json();
 }
@@ -166,6 +175,7 @@ function welcomeHeader(){
   $('freeBadge').hidden=!intro||canResume||state.access.billing;
 }
 function hint(){
+  if(missionId){$('hint').textContent='Отвечай на английском голосом или текстом.';return}
   if(!state.access.pro&&!state.access.unlimited&&!state.access.left){$('hint').textContent=messages[402];return}
   $('hint').textContent=state.model==='gemini'?'Запись получит Gemini через OpenRouter.':'Голос распознаётся до отправки текста в GPT.';
 }
@@ -199,7 +209,7 @@ $('profileForm').onsubmit=async e=>{
     const next=await api('account',JSON.stringify(body));
     dirty=false;update(next);
     $('saveStatus').textContent='Профиль сохранён';
-    if(first&&tab==='account')show('home')
+    if(first&&tab==='account')show('quests')
   }catch(error){$('saveStatus').textContent=error.message}
   finally{fields.forEach(el=>el.disabled=false)}
 };
@@ -210,6 +220,7 @@ function update(s){
   if(state&&s.level!==state.level)$('myLevel').value=s.level||'A2';
   const changed=!state||s.speed!==state.speed||s.style!==state.style||s.partner.en!==state.partner.en||s.partner.ru!==state.partner.ru;
   state=s;
+  renderGame(s.game);renderChapter();renderPassport(s.passport);
   if(changed){
     pick(practices.indexOf(practice));
     previewTone(s.style);
@@ -219,7 +230,7 @@ function update(s){
   $('choosePartner').querySelector('span:nth-child(2)').textContent='Голос и характер';
   const intro=$('thread').querySelector('.intro');
   if(intro)intro.textContent=greeting();
-  renderProfile();renderPlan();welcomeHeader();
+  renderProfile();renderMemory();renderPlan();welcomeHeader();
   $('level').textContent=s.level||'Старт';
   $('model').textContent=s.model==='gemini'?'Gemini':'GPT-4.1';
   $('today').textContent='Голосовых сегодня · '+s.days[6].count;
@@ -266,16 +277,28 @@ function renderHistory(){
 }
 function scrollEnd(){if(tab==='chat')requestAnimationFrame(()=>window.scrollTo(0,document.body.scrollHeight))}
 function show(id){
-  if(rec||stream)return;
+  if(rec||stream||sceneRequest)return;
+  if(missionId&&id!=='chat'){
+    if(busy||clip||$('text').value.trim()){
+      $('hint').textContent=busy?'Дождись ответа персонажа.':'Отправь или удали черновик перед выходом.';return
+    }
+    leaveRole()
+  }
   stopAll();tab=id;welcomeHeader();
   if(id!=='account')$('saveStatus').textContent='';
-  for(const key of ['welcome','home','chat','stats','account','admin'])$(key).hidden=key!==id;
-  document.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-current',el.dataset.tab===(id==='home'?'welcome':id)));
+  for(const key of ['welcome','home','chat','stats','account','admin','quests','london','passport'])$(key).hidden=key!==id;
+  document.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-current',el.dataset.tab===(missionId?'london':id==='home'?'welcome':id)));
   if(id==='admin')loadAdmin();
+  if(id==='quests'||id==='passport')refreshGame();
   if(tg?.BackButton){if(id==='welcome')tg.BackButton.hide();else tg.BackButton.show()}
   window.scrollTo(0,0);scrollEnd()
 }
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+  if(b.dataset.tab==='chat'&&missionId){
+    show('london');if(missionId)return
+  }
+  show(b.dataset.tab)
+});
 $('daily').onclick=()=>show('stats');
 $('start').onclick=()=>{
   if(!busy&&!clip&&lesson!==practice.key){
@@ -327,7 +350,7 @@ $('text').oninput=inputMode;
 $('form').onsubmit=e=>{e.preventDefault();if($('text').value.trim())submit($('text').value.trim())};
 $('submitVoice').onclick=()=>submit(clip);
 async function submit(body){
-  if(busy||!body)return;
+  if(busy||!body||sceneRequest)return;
   if(!state.access.pro&&!state.access.unlimited&&!state.access.left){
     try{await refresh()}catch(e){$('hint').textContent=e.message;return}
     if(!state.access.pro&&!state.access.left){hint();return}
@@ -348,7 +371,19 @@ async function submit(body){
       if(tab==='chat')a.play().catch(()=>{});
     }else if(res.voiceEnabled)el.append(node('small','Озвучка временно недоступна.'));
     if(res.feedback)el.append(node('p',res.feedback));
-    scrollEnd();try{await refresh();hint()}catch{notice('Ответ получен. Для обновления прогресса перезайди в приложение.')}
+    if(res.mission){
+      state.london=res.london;
+      renderChapter();
+      displayStep(res.mission)
+    }
+    const previous=state.game.level, oldBook=state.passport;
+    let label;
+    if(res.reward)label=rewardLabel(res.reward);
+    scrollEnd();try{
+      await refresh();hint();showPrize(oldBook,state.passport);
+      if(label && state.game.level>previous)label.textContent+=' · Уровень '+state.game.level+'!';
+      scrollEnd()
+    }catch{notice('Ответ получен. Для обновления прогресса перезайди в приложение.')}
   }catch(e){$('hint').textContent=e.message}
   finally{lock(false)}
 }
@@ -386,13 +421,17 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAll();
 window.addEventListener('pagehide',()=>{stopAll();finish(true);endStream()});
 document.addEventListener('play',e=>{if(e.target.tagName==='AUDIO')document.querySelectorAll('audio').forEach(a=>{if(a!==e.target)a.pause()})},true);
 async function init(){
-  $('settings').disabled=true;draw();tg?.ready();tg?.expand();tg?.BackButton?.onClick(()=>show('welcome'));
+  $('settings').disabled=true;draw();tg?.ready();tg?.expand();tg?.BackButton?.onClick(()=>show(missionId?'london':'welcome'));
   try{
     const manifest=await fetch('/samples/waves.json');
     if(!manifest.ok)throw Error('Не удалось загрузить примеры голосов.');
     library=await manifest.json();
     await refresh();renderHistory();$('settings').disabled=false;
-    document.querySelector('nav').hidden=false;show(state.access.admin&&location.hash==='#admin'?'admin':location.hash==='#account'?'account':'welcome')
+    document.querySelector('nav').hidden=false;
+    const startPage=state.game.total>0?'quests':'welcome';
+    const links={'#memory':'account','#passport':'passport','#badges':'passport','#shop':'passport','#london':'london','#account':'account','#quests':'quests','#welcome':'welcome'};
+    show(state.access.admin&&location.hash==='#admin'?'admin':links[location.hash]||startPage)
+    if(location.hash==='#memory')$('openMemory').click()
   }catch(e){notice(e.message)}
   finally{$('loading').hidden=true}
 }
@@ -566,4 +605,65 @@ $('partnerForm').onsubmit=async e=>{
   }catch(error){$('partnerError').textContent=error.message}
   finally{fields.forEach(b=>b.disabled=false)}
 };
+setupPassport();
+setupLondon();
+setupGame();
 init();
+
+function renderMemory(){
+  const f=state.friendship;
+  $('bondSummary').textContent=f.stage+' · '+(f.enabled?'Записей в памяти — '+f.notes.length:'Память выключена');
+  $('withPartner').textContent='Ты и '+(state.partner.name||state.choices.en[state.partner.en]);
+  $('stage').textContent=f.stage;
+  const steps=['Знакомство','Приятели','Друзья','Близкие друзья'];
+  $('bondSteps').replaceChildren(...steps.map((s,i)=>node('i','',i<=steps.indexOf(f.stage)?'filled':'')));
+  $('bondStats').textContent='Дней общения — '+f.days+' · Ответов — '+f.turns;
+  $('bondNext').textContent=f.next?'Дальше «'+f.next[2]+'» · от '+f.next[1]+' дней и '+f.next[0]+' ответов':'Вы прошли все четыре этапа дружбы';
+  $('toggleMemory').setAttribute('aria-checked',String(f.enabled));
+  $('toggleMemory').textContent=f.enabled?'Включена':'Выключена';
+  $('memoryInfo').textContent=f.enabled
+    ? 'Собеседник может вспомнить эти темы в чате и утреннем вопросе. Выключение удалит все записи.'
+    : 'Включи, чтобы сохранять короткие цитаты из новых разговоров об интересах, событиях и планах. Они будут передаваться выбранной модели через OpenRouter. Не сообщай секреты и контакты.';
+  $('clearMemory').hidden=!f.notes.length;
+  $('noteList').replaceChildren();
+  if(f.enabled&&!f.notes.length)$('noteList').append(node('p','Записей пока нет. Расскажи в чате, чем увлекаешься.'));
+  const date=d=>d.split('-').reverse().join('.');
+  for(const n of f.notes){
+    const card=node('article',''),actions=node('div',''), edit=node('button','Исправить'), forget=node('button','Забыть');
+    const title={interest:'Интерес',event:'Событие',plan:'План'}[n.kind];
+    card.append(node('small',title+' · '+date(n.day)+(n.due?' → '+date(n.due):'')),node('p',n.text),actions);
+    actions.append(edit,forget);
+    edit.onclick=()=>{
+      $('noteText').value=n.text;$('noteError').textContent='';
+      $('saveNote').onclick=()=>saveMemory({id:n.id,text:$('noteText').value});
+      $('editNote').showModal()
+    };
+    forget.onclick=()=>confirmMemory('Забыть запись?',{id:n.id});
+    $('noteList').append(card)
+  }
+}
+async function saveMemory(body){
+  const editing=$('editNote').open;
+  const status=editing?$('noteError'):$('memoryStatus');
+  status.textContent='';
+  const buttons=document.querySelectorAll('#memory button,#editNote button');
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    update(await api('memory',JSON.stringify(body)));
+    if(editing)$('editNote').close();
+    $('memoryStatus').textContent='Изменения сохранены';
+  }catch(e){
+    status.textContent=editing?'Проверь дату и текст (3–160 символов, без контактов и секретов) или обнови страницу.':e.message
+  }finally{buttons.forEach(b=>b.disabled=false)}
+}
+function confirmMemory(title,body){
+  $('actionTitle').textContent=title;
+  $('actionText').textContent='Восстановить удалённые записи нельзя. История чата и дружба сохранятся.';
+  $('yes').onclick=()=>{$('confirm').close();saveMemory(body)};
+  $('confirm').showModal()
+}
+$('openMemory').onclick=()=>{$('memoryStatus').textContent='';$('memory').showModal();$('memory').scrollTop=0};
+$('closeMemory').onclick=()=>$('memory').close();
+$('cancelNote').onclick=()=>$('editNote').close();
+$('toggleMemory').onclick=()=>state.friendship.enabled?confirmMemory('Выключить память и забыть всё?',{enabled:false}):saveMemory({enabled:true});
+$('clearMemory').onclick=()=>confirmMemory('Забыть все записи?',{action:'clear'});

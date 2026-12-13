@@ -30,6 +30,8 @@ COMMANDS = [
     BotCommand(command="drill", description="отработать свои ошибки"),
     BotCommand(command="mistakes", description="мои частые ошибки"),
     BotCommand(command="words", description="мой словарь"),
+    BotCommand(command="passport", description="паспорт, достижения и монеты"),
+    BotCommand(command="quests", description="задания дня и опыт"),
     BotCommand(command="progress", description="динамика произношения"),
     BotCommand(command="plan", description="тариф и остаток ответов"),
     BotCommand(command="cost", description="расходы за месяц"),

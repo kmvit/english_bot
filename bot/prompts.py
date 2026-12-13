@@ -156,7 +156,7 @@ DAILY_QUESTION_SYSTEM = """You open the day's conversation with an English learn
 
 Write ONE message: a greeting of at most four words, then a single question. For A1 allow yes/no, otherwise invite a fuller answer. Rules:
 - English only, matched to the student's level.
-- Build on what they talked about recently when there is something to build on — refer to it specifically ("How did the trip to your parents go?"), not vaguely.
+- If there is a past-due plan in the notes, prioritize a gentle question about it without assuming it happened. Otherwise build on what they talked about recently when there is something to build on — refer to it specifically ("How did the trip to your parents go?"), not vaguely.
 - If there is nothing recent, ask about their interests or plans for the day.
 - Two sentences maximum. No emoji, no "I hope you are well", no explanation of why you are writing.
 - Never repeat a question that already appears in the recent messages."""

@@ -6,15 +6,21 @@
 <title>Болтай · Разговорный английский</title>
 <link rel="stylesheet" href="/app.css">
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<link rel="stylesheet" href="/london.css">
+<script defer src="/london.js"></script>
+<script defer src="/game.js"></script>
+<link rel="stylesheet" href="/passport.css">
+<script defer src="/passport.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
 <main>
 <header>
-  <strong class="brand"><svg viewBox="0 0 40 40" aria-hidden="true">
+  <button class="brand" data-tab="welcome" aria-label="Главная"><svg viewBox="0 0 40 40" aria-hidden="true">
    <path fill="#ff7948" d="M20 2C9 2 2 9 2 19c0 6 3 10 7 13l-1 6 9-3c13 1 21-6 21-16C38 9 31 2 20 2Z"/>
    <path d="M12 16v3m6-7v11m6-9v7m6-6v3" stroke="#142f35" stroke-width="2.8" stroke-linecap="round" transform="translate(-1 1)"/>
-  </svg>Болтай</strong>
+  </svg>Болтай</button>
+  <button id="wallet" hidden aria-label="Монеты и паспорт"><span class="coinIcon" aria-hidden="true"></span><b id="balance"></b></button>
   <button id="resume" hidden>Продолжить <span data-icon="right"></span></button>
   <span id="freeBadge" hidden>Бесплатно</span>
   <button id="settings" hidden aria-label="Настройки"><span id="model">Настройки</span><span data-icon="sliders"></span></button>
@@ -66,6 +72,8 @@
  </div>
  <button class="primary" id="tryNow"><span data-icon="mic"></span>Начать разговор</button>
  <small class="reassure" id="toneHint" role="status"></small>
+ <button class="chapterEntry" data-london>Приключения в Лондоне<span data-icon="right"></span></button>
+ <button id="gameEntry"></button>
  <section class="demo">
   <h2>А если я ошибусь?</h2>
   <p class="example" lang="en">I <del>text</del> <ins>texted</ins> her yesterday.</p>
@@ -76,6 +84,39 @@
   <button id="toProfile"><span data-icon="person"></span><span>Темы для разговора<small>Укажи свой уровень и интересы</small></span><span data-icon="right"></span></button>
   <button id="toStats"><span data-icon="chart"></span><span>Твой прогресс<small>Следи за темпом речи и повторяй слова</small></span><span data-icon="right"></span></button>
  </div>
+</section>
+<section id="quests" hidden>
+ <div class="row questHead"><h1>Задания дня</h1><button id="rules" aria-label="Как получить опыт">Как играть?</button></div>
+ <div id="journey">
+  <div class="trailInfo">
+   <div id="rank"></div><strong id="titleRank"></strong>
+   <span id="xpLine"></span>
+  </div>
+  <div class="trackXP"><i id="filled"></i></div>
+ </div>
+ <div class="row streakTitle">
+  <b><svg viewBox="0 0 28 32" aria-hidden="true"><path fill="#fb632c" d="M15 0c2 8 12 11 12 20a13 12 0 1 1-26-1c0-4 2-8 6-11 0 4 2 6 3 6 4-3 5-9 5-14Z"/><path fill="#ffcb48" d="M15 14c0 4-7 6-7 11a6 6 0 0 0 12 0c0-4-2-6-5-11Z"/></svg><span id="series"></span></b>
+  <small id="record"></small>
+ </div>
+ <div id="week" aria-label="Дни занятий"></div>
+ <div class="row taskTitle"><h3 id="taskCount"></h3><small id="earned"></small></div>
+ <div id="tasks"></div>
+ <div id="prize">
+  <svg viewBox="0 0 80 62" aria-hidden="true">
+   <ellipse cx="39" cy="55" rx="31" ry="5" fill="#643911" opacity=".13"/>
+   <g stroke="#6b401d" stroke-width="2.6" stroke-linejoin="round">
+    <path fill="#bc5427" d="M11 27h55v25l-49 3-6-7z"/>
+    <path fill="#f89235" d="M18 29h48v23l-48 3z"/>
+    <path fill="#ffd464" d="M18 27h6v27h-6zm41 0h7v25h-7z"/>
+    <g id="lid"><path fill="#ef7b2f" d="M10 29V18Q12 8 23 9l31-2q13 0 13 12v9l-50 3z"/>
+    <path fill="#ffe07a" d="M18 31v-9q0-9 7-13l7-1q-7 5-7 14v8zm41-3v-9q0-8-7-12l6 1q8 3 9 11v9z"/></g>
+    <rect x="36" y="25" width="14" height="13" rx="3" fill="#ffdb67"/><path d="M43 29v5"/>
+   </g>
+   <path d="m71 5 2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM7 1l2 4 4 2-4 1-2 5-1-5-5-1 5-2Z" fill="#f4a51d"/>
+  </svg>
+  <div><b id="prizeTitle"></b><small id="prizeText"></small></div>
+ </div>
+ <button class="primary" id="playToday"><span data-icon="talk"></span><span id="questAction">Начать разговор</span></button>
 </section>
 <section id="home" hidden>
  <button id="backHome"><span data-icon="left"></span>На главную</button>
@@ -98,11 +139,33 @@
  <p><b>How did it go?</b> — «Как всё прошло?» После <i>did</i> используем <i>go</i>, даже когда речь о прошлом.</p></details>
  <button class="primary" id="start"><span data-icon="mic"></span>Ответить голосом или текстом</button>
  <button id="daily"><span data-icon="chart"></span><span id="today"></span><span data-icon="right"></span></button>
+ <button class="chapterEntry" data-london>Глава 1 · Лондон<span data-icon="right"></span></button>
+</section>
+<section id="london" hidden>
+ <div class="row"><h1>Приключения</h1><span id="starTotal"></span></div>
+ <div class="city">
+  <div><span>Глава 1</span><h2>Лондон</h2><p id="routeStatus"></p></div>
+ </div>
+ <p id="story"></p>
+ <div id="route"></div>
+ <button id="continueStory" class="primary"></button>
+ <button class="chapterEntry" data-book="stamps">Мои штампы<span data-icon="passport"></span></button>
 </section>
 <section id="chat" hidden>
- <div class="row"><h1>Разговор</h1><button id="history">История</button></div>
+ <div id="regularHead" class="row"><h1>Разговор</h1><button id="history">История</button></div>
+ <div id="roleHead" hidden>
+  <button id="leaveScene"><span data-icon="left"></span>Лондон</button>
+  <h2 id="roleName"></h2>
+  <button id="showBrief" aria-label="Условия миссии">?</button>
+ </div>
+ <button id="questLink"></button>
  <div id="thread" aria-live="polite"></div>
+ <div id="ending" hidden></div>
  <div id="compose">
+  <div id="objective" hidden>
+   <div class="row"><div><small id="stepCount"></small><b id="stepTitle"></b></div><button id="getHint">Подсказка</button></div>
+   <p id="answerHint" hidden></p>
+  </div>
   <div id="recording" hidden><span id="elapsed"></span><button id="cancel">Отменить</button><button id="finish">Стоп</button></div>
   <div id="review" hidden><audio controls id="own"></audio><div class="row"><button id="discard">Удалить</button><button id="submitVoice">Отправить<span data-icon="send"></span></button></div></div>
   <form id="form">
@@ -115,6 +178,8 @@
 </section>
 <section id="stats" hidden>
  <h1>Мой прогресс</h1>
+ <button id="xpSummary"><span data-icon="star"></span><span id="xpLabel"></span><span data-icon="right"></span></button>
+ <button class="partnerLink" data-book="badges"><span data-icon="crown"></span><span id="badgeSummary">Достижения</span><span data-icon="right"></span></button>
  <h3>Голосовые за неделю</h3>
  <div id="chart"></div>
  <div class="metrics" id="metrics"></div>
@@ -131,7 +196,9 @@
   <button id="accountStats"><strong id="myTurns">0</strong>реплик</button>
   <button id="accountWords"><strong id="myWords">0</strong>слов в словаре</button>
  </div>
+ <button class="partnerLink" data-book="stamps"><span data-icon="passport"></span><span>Паспорт путешественника<small id="passportSummary"></small></span><span data-icon="right"></span></button>
  <button id="accountPartner" class="partnerLink"><span data-icon="wave"></span><span>Мой собеседник<small id="partnerInfo"></small></span><span data-icon="right"></span></button>
+ <button id="openMemory" class="partnerLink"><span data-icon="heart"></span><span>Память и дружба<small id="bondSummary"></small></span><span data-icon="right"></span></button>
  <button id="manage" hidden>Управление приложением<span data-icon="right"></span></button>
  <div id="allowance">
   <div class="row"><b id="tariff"></b><button id="sync" aria-label="Обновить статус">Обновить</button></div>
@@ -165,6 +232,58 @@
  <p>В базе остаются тексты диалогов, словарь, ошибки и статистика. Временные записи удаляются после обработки. Gemini получает аудио через OpenRouter, GPT — расшифровку. При озвучке текст ответа получает речевой сервис.</p>
  </details>
 </section>
+<section id="passport" hidden>
+ <div class="row"><h1>Мой паспорт</h1><button id="transactions">История монет</button></div>
+ <div id="coverCard" class="cover" data-cover="pine">
+  <div class="bookInside">
+   <svg class="emblem" viewBox="0 0 112 80" aria-hidden="true">
+    <g fill="none" stroke="currentColor" stroke-width="1.7">
+     <circle cx="56" cy="40" r="31"/><circle cx="56" cy="40" r="35" stroke-dasharray="1 4"/>
+     <ellipse cx="56" cy="40" rx="14" ry="31"/>
+     <path d="M25 40h62M29 24q27 11 54 0M29 56q27-11 54 0M56 9v62"/>
+     <path d="M2 33h19M6 40h14M11 47h10M91 33h19M92 40h14M91 47h10" stroke-linecap="round" stroke-width="3"/>
+    </g>
+    <path transform="rotate(-31 56 40)" d="M25 38l23-2-12-21 6-1 19 21h14q17 5 0 10H61L42 66l-6-1 12-21-23-2-7 7h-5l5-9-5-9h5Z" stroke="var(--cover)" stroke-width="2.8" fill="currentColor"/>
+   </svg>
+   <div id="traveller"></div>
+   <div id="travelRank"></div>
+   <div class="coverFoot"><span id="joinDate"></span><span>Болтай</span></div>
+  </div>
+ </div>
+ <div class="bookTabs" role="group" aria-label="Раздел паспорта">
+  <button data-pane="stamps">Штампы</button>
+  <button data-pane="badges">Награды</button>
+  <button data-pane="shop">Магазин</button>
+ </div>
+ <div id="stamps">
+  <div class="row"><h3>Лондон</h3><b id="chapterStars"></b></div>
+  <button id="stampTicket" data-london>
+   <span class="seal">
+    <b>London</b>
+    <svg viewBox="0 0 100 40" aria-hidden="true">
+     <path fill="currentColor" d="M0 36h5V22l4-7 4 7v5h9V12l6-11 6 11v14h5v-7l4-8 4 8v9h10v-6h6v7h8v-3h6v5h16v5h7v3H0Z"/>
+     <circle cx="28" cy="18" r="4" fill="#fff9e9"/>
+     <path fill="none" stroke="currentColor" stroke-width="2" d="M27 16v3h3M70 34l8-17 7 17M61 18a17 17 0 1 1 34 0 17 17 0 1 1-34 0M61 18h34M78 1v32M67 5l22 26M67 31 89 5"/>
+    </svg>
+    <span id="stampDate"></span>
+   </span>
+   <span class="ticketCopy"><b id="stampCount"></b><small id="stampInfo"></small><span id="stampLink"></span></span>
+  </button>
+  <div id="stampRoute"></div>
+ </div>
+ <div id="badges" hidden>
+  <div class="row"><h3>Достижения</h3><b id="badgeCount"></b></div>
+  <div id="badgeList"></div>
+ </div>
+ <div id="shop" hidden>
+  <h3>Обложки паспорта</h3>
+  <small>Покупай за игровые монеты. Менять купленные обложки можно бесплатно.</small>
+  <div id="coverList"></div>
+  <h3>Восстановить серию</h3><p id="restoreText"></p>
+  <button id="restore"></button>
+  <p id="earningRules"></p>
+ </div>
+</section>
 <section id="admin" hidden>
  <div class="row"><h1>Управление</h1><button id="reloadAdmin">Обновить</button></div>
  <div class="summary"><small>Активных за 7 дней</small><strong id="active"></strong><p id="returning"></p><div id="activity"></div></div>
@@ -176,14 +295,75 @@
  <div class="row"><button id="prevUsers">Назад</button><button id="moreUsers">Ещё</button></div>
 </section>
 <nav hidden>
- <button data-tab="welcome"><span data-icon="home"></span>Главная</button>
+ <button data-tab="london"><span data-icon="map"></span>Лондон</button>
+ <button data-tab="quests"><span data-icon="star"></span>Задания</button>
  <button data-tab="chat"><span data-icon="talk"></span>Разговор</button>
  <button data-tab="stats"><span data-icon="chart"></span>Прогресс</button>
  <button data-tab="account"><span data-icon="person"></span>Профиль</button>
 </nav>
 </main>
+<dialog id="memory" aria-labelledby="memoryTitle">
+ <div class="row"><h2 id="memoryTitle">Память и дружба</h2><button id="closeMemory" data-icon="close" aria-label="Закрыть"></button></div>
+ <div id="bond">
+  <small id="withPartner"></small>
+  <strong id="stage"></strong>
+  <div id="bondSteps" aria-hidden="true"></div>
+  <div id="bondStats"></div>
+  <small id="bondNext"></small>
+ </div>
+ <p>Чем чаще общаетесь, тем ближе знакомитесь. Учитываются дни и ответы в свободном чате. XP и уровень английского на дружбу не влияют.</p>
+ <div class="row"><b>Долговременная память</b><button id="toggleMemory" role="switch" aria-label="Долговременная память"></button></div>
+ <p id="memoryInfo"></p>
+ <div id="noteList"></div>
+ <button id="clearMemory">Забыть всё</button>
+ <small id="memoryStatus" role="status"></small>
+ <details><summary>Как хранятся данные<span data-icon="down"></span></summary>
+ <p>До 24 фрагментов на аккаунт. Интересы хранятся до 180 дней, события — 45, планы — 14 или неделю после распознанной даты. Просроченные записи удаляются при следующем обращении.</p>
+ <p>При выключении все заметки удаляются. После исправления или удаления старый диалог больше не передаётся собеседнику как контекст. Сама история, темы профиля, ошибки и счётчики дружбы остаются. Очистить историю можно командой /reset в боте.</p></details>
+</dialog>
+<dialog id="editNote" aria-labelledby="editTitle">
+ <h2 id="editTitle">Исправить запись</h2>
+ <p>Дата записи обновится. В планах можно написать «завтра» или указать дату в пределах 180 дней в формате ГГГГ-ММ-ДД.</p>
+ <textarea id="noteText" maxlength="160" rows="4" aria-label="Текст записи"></textarea>
+ <small id="noteError" role="alert"></small>
+ <div class="row"><button id="cancelNote">Отмена</button><button id="saveNote">Сохранить</button></div>
+</dialog>
+<dialog id="walletDialog">
+ <div class="row"><h2>История монет</h2><button data-close="walletDialog" data-icon="close" aria-label="Закрыть"></button></div>
+ <p id="walletInfo"></p><div id="entries"></div>
+ <button class="primary" id="shopLink">В магазин</button>
+</dialog>
+<dialog id="itemDialog">
+ <div class="row"><h2 id="itemTitle"></h2><button data-close="itemDialog" data-icon="close" aria-label="Закрыть"></button></div>
+ <div id="itemArt"></div><p id="itemText"></p>
+ <small id="purchaseNote" role="status"></small><button class="primary" id="itemAction"></button>
+</dialog>
 <dialog id="confirm"><h2 id="actionTitle"></h2><p id="actionText"></p><div class="row"><button id="no">Отмена</button><button id="yes">Подтвердить</button></div></dialog>
 <dialog id="past"><div class="row"><h2>История</h2><button id="closePast" data-icon="close" aria-label="Закрыть"></button></div><div id="pastList"></div></dialog>
+<dialog id="hintDialog">
+ <h2>Показать пример?</h2>
+ <p>В этой попытке получится заработать не больше двух звёзд. Переиграть сцену можно после её завершения.</p>
+ <div class="row"><button id="noHint">Отмена</button><button id="yesHint">Показать пример</button></div>
+</dialog>
+<dialog id="brief">
+ <div class="row"><small id="sceneNumber"></small><button id="hideBrief" data-icon="close" aria-label="Закрыть"></button></div>
+ <h2 id="sceneTitle"></h2>
+ <p id="sceneBrief"></p>
+ <ol id="goalList"></ol>
+ <div class="scoring"><b>Как получить три звезды</b><p>★ Выполни все шаги.<br>★ Выполни один шаг голосом.<br>★ Пройди без подсказок.</p></div>
+ <small id="sceneReward"></small>
+ <button id="enterScene" class="primary"></button>
+ <button id="retryScene" hidden>Пройти ещё раз</button>
+</dialog>
+<dialog id="guide">
+ <div class="row"><h2>Как играть</h2><button id="closeGuide" aria-label="Закрыть" data-icon="close"></button></div>
+ <p id="pointRules"></p>
+ <p>Скажи хотя бы два разных слова по-английски. Одинаковая фраза за день засчитывается один раз текстом и один раз голосом.</p>
+ <p id="bonusRules"></p>
+ <p>Для серии занимайся каждый день. Если пропустишь целый день, серия начнётся заново, а опыт останется.</p>
+ <p id="resetAt"></p>
+ <small>Игровой уровень не меняет сложность английского. Её выбираешь ты в настройках.</small>
+</dialog>
 <dialog id="partner" aria-labelledby="partnerTitle">
  <form id="partnerForm">
   <div class="row"><h2 id="partnerTitle">Мой собеседник</h2><button type="button" id="closePartner" data-icon="close" aria-label="Закрыть"></button></div>

@@ -1,0 +1,64 @@
+.brand{display:flex;align-items:center}
+.chapterEntry{display:flex;width:100%;color:var(--teal);margin-top:8px;font-size:15px}
+#london{padding:4px 0 16px}
+#starTotal,.wonStars{color:#8a540a;background:#fff1c7;border-radius:20px;padding:6px 12px;font-weight:700;font-size:14px}
+.city{background:linear-gradient(90deg,#102e41f5,#143245b8 32%,transparent 70%),url('/london.svg') center center/cover;border-radius:20px;min-height:164px;display:flex;align-items:center;color:white;padding:20px;margin:14px 0}
+.city h2{font-size:38px;line-height:1.02;margin:4px 0 10px;letter-spacing:-1.4px}
+.city span{font-size:15px;color:#ffdb85;font-weight:650}
+.city p{font-size:14px;font-weight:550}
+#story{font-size:15px;line-height:1.45;color:#38555b}
+#route{padding:12px 0 16px;position:relative}
+.stop{width:100%;display:flex;justify-content:flex-start;text-align:left;gap:13px;min-height:70px;position:relative}
+.stop:not(:last-child)::after{content:"";position:absolute;top:50%;height:100%;left:21px;width:4px;background:#b9d3cb}
+.stop.locked:disabled{opacity:1;color:#536d70}
+.station{width:46px;height:46px;flex:none;background:#12675d;color:white;border-radius:50%;display:grid;place-items:center;z-index:1;box-shadow:0 0 0 4px var(--paper)}
+.stop.locked .station{background:#e8eeec;color:#71898a}
+.stop.nextStop .station{background:var(--orange);color:var(--ink)}
+.stop small{display:block;font-weight:450;margin-top:2px;font-size:13px}
+.stop b{font-weight:640;line-height:1.2}
+.routePoints{margin-left:auto;white-space:nowrap;font-size:14px;letter-spacing:-.25px;font-weight:650}
+.stop:not(.locked) .routePoints{color:#925211}
+#brief{padding:17px 22px}
+#brief ol{padding-left:24px;line-height:1.4}
+#brief li{margin:7px 0;padding-left:4px}
+#brief li::marker{font-weight:650;color:var(--teal)}
+.goalDone{text-decoration:line-through;color:var(--muted)}
+.scoring{background:#fff3d9;padding:13px 15px;border-radius:14px;color:#68410d}
+.scoring p{line-height:1.6;margin:5px 0 0}
+#sceneReward{display:block;margin:15px 0;font-weight:600}
+#retryScene{width:100%;margin-top:4px;color:var(--teal)}
+#roleHead{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--hair);padding-bottom:7px}
+#roleName{font-size:16px;flex:1;text-align:center;letter-spacing:-.25px}
+#leaveScene,#showBrief,#getHint{color:var(--teal);font-size:14px}
+#leaveScene{gap:0;margin-left:-8px}
+#showBrief{width:38px;min-height:38px;border-radius:50%;background:#edf3ef}
+#objective{margin:0 0 12px}
+#objective small,#stepTitle{display:block}
+#stepTitle{font-size:15px}
+#getHint{flex:none;font-size:13px;min-height:36px;background:#e4f1ea;border-radius:11px;padding:0 10px}
+#answerHint{margin-top:7px;color:#176055;font-weight:550}
+#ending{margin-bottom:14px;border-radius:20px;background:#e6f3ea;padding:19px;text-align:center}
+#ending small,#ending b{display:block;color:var(--teal);margin:8px 0}
+#ending h2{font-size:24px;margin:9px 0}
+#ending p{font-size:15px}
+#ending .primary{font-size:15px;padding:0 12px;margin-top:6px}
+#ending button:last-child{color:var(--teal);font-size:14px}
+.wonStars{display:inline-block;font-size:24px;padding:3px 16px}
+.stepNote{text-align:center;color:#0f6c55}
+@media(max-width:365px){.stop{font-size:14px;gap:9px}.routePoints{font-size:12px}.city{min-height:140px}.city h2{font-size:32px}}
+@media(max-height:760px){.city{min-height:130px}.stop{min-height:62px}}
+
+#yesHint{color:var(--teal)}
+#london .stop small{font-size:13px}
+#thread .starter{display:inline-flex}
+@media(max-height:900px){
+  .stop{min-height:64px}
+  .city{min-height:150px;margin:12px 0}
+  #route{padding:9px 0 12px}
+}
+@media(max-height:780px){
+  .city{min-height:128px;padding:14px 18px}
+  .stop{min-height:59px}
+  #continueStory{height:48px}
+  #story{font-size:14px}
+}

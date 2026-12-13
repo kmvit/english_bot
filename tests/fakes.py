@@ -41,12 +41,13 @@ class FakeTeacher:
     def for_profile(self, profile):
         return self
 
-    async def reply(self, profile, recurring_errors, history, user_turn, known_words=()):
+    async def reply(self, profile, recurring_errors, history, user_turn, known_words=(), *, friendship=None):
         self.calls.append(
             {
                 "profile": profile,
                 "recurring": list(recurring_errors),
                 "history": list(history),
+                "friendship": friendship,
                 "turn": user_turn,
                 "known_words": list(known_words),
             }

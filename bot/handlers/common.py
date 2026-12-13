@@ -36,6 +36,8 @@ HELP_TEXT = (
     "/topic &lt;тема&gt; — начать разговор на тему\n"
     "/settings — преподаватель, уровень, интересы, голосовые ответы\n"
     "/mistakes — мои частые ошибки\n"
+    "/passport — достижения, монеты и штампы\n"
+    "/quests — задания дня, опыт и серия\n"
     "/progress — динамика произношения\n"
     "/plan — доступ и остаток ответов\n"
     "/cost — расходы за месяц\n"
@@ -309,7 +311,7 @@ async def cmd_voice(message: Message, command: CommandObject, db: Database) -> N
 async def cmd_reset(message: Message, db: Database, state: FSMContext) -> None:
     await state.clear()
     await db.clear_history(message.from_user.id)
-    await message.answer("История диалога очищена. Профиль, ошибки и баллы на месте.")
+    await message.answer("История диалога очищена. Профиль, ошибки и баллы на месте. Заметки можно удалить в профиле в разделе «Память и дружба».")
 
 
 # --- нижняя клавиатура -------------------------------------------------

@@ -1,0 +1,67 @@
+#passport{padding-bottom:18px}
+#wallet{margin-left:auto;gap:5px;color:#75501a;min-width:45px;font-size:15px}
+.coinIcon{width:20px;height:20px;display:inline-grid;place-items:center;background:#ffdc59;border:2px solid #e89d1e;border-radius:50%;box-shadow:0 2px 0 #be7317;flex:none}
+.coinIcon::after{content:"";background:#ac5913;width:10px;height:11px;clip-path:polygon(50% 0,65% 33%,100% 40%,77% 64%,82% 100%,50% 82%,17% 100%,22% 64%,0 40%,36% 33%)}
+.cash{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:14px;color:#845207}
+.cash .coinIcon{transform:scale(.82)}
+#transactions{color:var(--teal);font-size:14px}
+.cover{--cover:#11554b;--shine:#207263;--gold:#ffdf99;display:block;position:relative;isolation:isolate;background:linear-gradient(112deg,var(--cover) 0 3%,var(--shine) 37%,var(--cover) 82%);color:var(--gold);box-shadow:inset 3px 0 0 #0003,inset 5px 0 0 #fff2,0 3px 0 #e0c99f,0 5px 0 var(--cover);border-radius:6px 18px 18px 6px}
+.cover[data-cover=sea]{--cover:#123d68;--shine:#23699a}
+.cover[data-cover=red]{--cover:#822533;--shine:#ad3c44}
+.cover[data-cover=night]{--cover:#26243d;--shine:#514371}
+.cover::before{position:absolute;content:"";inset:0;border-radius:inherit;z-index:-1;background:repeating-radial-gradient(ellipse 58% 105% at 110% 45%,transparent 0 8px,#ffe3a812 9px 10px)}
+#coverCard{padding:10px 10px 10px 17px;margin:9px 0 24px}
+.bookInside{position:relative;text-align:center;border:1px solid #edce8ba1;border-radius:2px 11px 11px 2px;padding:13px 12px 10px}
+.bookInside::before,.bookInside::after{content:"✦";position:absolute;top:17px;color:#ffdc8f;font-size:20px}
+.bookInside::before{left:20px}.bookInside::after{right:20px}
+.bookInside .emblem{width:110px;height:78px;display:block;margin:0 auto 6px}
+#traveller{font-size:25px;line-height:1.15;font-weight:720;letter-spacing:-.6px;overflow-wrap:anywhere;color:#ffedbc}
+#travelRank{margin:4px 0 10px;font-size:14px}
+.coverFoot{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#ffe4a8}
+.bookTabs{display:flex;gap:3px;background:#e8f1eb;padding:4px;border-radius:15px}
+.bookTabs button{flex:1;min-height:38px;border-radius:12px;font-size:14px}
+.bookTabs button[aria-pressed=true]{color:white;background:var(--teal)}
+#passport h3{margin:18px 0 12px;font-size:19px}
+#chapterStars,#badgeCount{font-size:14px;font-weight:650;color:#70551d}
+#stampTicket{position:relative;width:100%;padding:16px;display:flex;gap:24px;border:1px solid #e2d7bd;background:#fff9e9;border-radius:14px;text-align:left}
+.seal{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;transform:rotate(-10deg);color:#8c8d7f;border:3px double;border-radius:50%;width:111px;height:111px;outline:1px dashed;outline-offset:3px}
+.seal b{font-size:15px;letter-spacing:1.5px;text-transform:uppercase}
+.seal svg{width:75%;height:35px;margin:3px auto}
+#stampDate{font:650 12px/1.4 monospace;border-top:1px solid}
+.inked .seal{color:#b13e31}
+.ticketCopy{flex:1;min-width:0;display:grid;gap:5px}
+.ticketCopy small,.badgeTile small{font-weight:450}
+#stampLink{font-size:14px;color:var(--teal)}
+#stampRoute{margin-top:10px}
+.stampRow,.badgeTile,.coverChoice{display:flex;width:100%;gap:13px;align-items:center;justify-content:start;text-align:left;padding:13px 0;border-bottom:1px solid var(--hair)}
+.stampRow div,.badgeTile div{flex:1}
+.stampRow small,.badgeTile small,.coverChoice small,.transaction small{display:block}
+.cityMark{width:39px;height:39px;display:grid;place-items:center;color:#68827b;border:1px dashed;border-radius:50%}
+.marked .cityMark{background:#dcf0e7;color:var(--teal);border:1px solid}
+.stampRow:not(.marked) .cash{opacity:.7}
+.medal{display:grid;place-items:center;position:relative;background:#dde7e3;color:#647770;border-radius:50%;width:50px;height:50px;border:3px double;flex:none}
+.medal.unlocked{background:#ffe29b;color:#8b500b;box-shadow:0 3px 0 #e9ac38;transform:rotate(-7deg)}
+.medal.unlocked:is(.flame,.mic,.star){background:#ffdad1;color:#a23e28;box-shadow:0 3px 0 #ed9779}
+.medal.unlocked:is(.book,.tower,.plane){background:#ade6d8;color:#105850;box-shadow:0 3px 0 #62c8ad}
+.medal svg{width:25px;height:25px}
+.badgeTile .row{margin-top:5px}
+.badgeTile progress{display:block;width:100%;height:6px;accent-color:var(--teal)}
+#coverList{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px;margin:16px 0}
+.coverChoice{align-items:center;flex-direction:column;text-align:center;font-size:14px;gap:12px;border-radius:14px;border:1px solid var(--hair);padding:13px 3px;background:#fff}
+.coverChoice>span:last-child{display:grid;justify-items:center;gap:4px}
+.coverChoice:disabled{opacity:1;background:#e6f2ec;border-color:#79ad9f}
+.miniCover{width:74px;height:92px;display:grid;place-items:center;border-radius:3px 10px 10px 3px}
+.miniCover .emblem{width:52px;height:44px}
+#itemArt{display:flex;justify-content:center;margin:20px}
+#itemArt .miniCover{width:114px;height:138px}
+#itemArt .miniCover .emblem{width:76px;height:66px}
+#purchaseNote{display:block;margin:0 0 12px}
+#restoreText,#earningRules{font-size:14px;color:var(--muted)}
+#restore{color:var(--teal);margin:4px 0 12px}
+.transaction{padding:9px 0;border-top:1px solid var(--hair)}
+#entries{max-height:45dvh;overflow:auto;margin-bottom:10px}
+.awardNotice{color:var(--teal);background:#fff0cd;font-size:14px;padding:8px 13px;align-self:center;border-radius:14px;gap:10px;max-width:100%}
+#ending .awardNotice{width:100%;margin-bottom:10px}
+#ending .stampReward{color:var(--teal);display:block;margin:auto}
+#week .restored b{background:#e5e5ff;color:#4b477b}
+@media(max-width:365px){header{gap:5px}#resume{font-size:12px}#resume span{display:none}#stampTicket{gap:13px;padding:12px}.seal{width:87px;height:87px}.seal svg{height:25px}.seal b{font-size:12px}#stampLink{font-size:12px}.ticketCopy b{font-size:14px}.bookTabs button{font-size:13px}#passport h1{font-size:22px}}
