@@ -445,7 +445,11 @@ class TeacherService:
         raw_path = workdir / f"answer{self._speech.tts_suffix}"
         ogg_path = workdir / "answer.ogg"
         try:
-            chars = await self._speech.synthesize(text, raw_path, translation=translation, tone=tone)
+            profile = await self._db.ensure_profile(user_id)
+            chars = await self._speech.synthesize(
+                text, raw_path, translation=translation, tone=tone,
+                voice_en=profile.voice_en, voice_ru=profile.voice_ru,
+            )
             await to_ogg_opus(raw_path, ogg_path, self._config.ffmpeg_bin)
         except (SpeechError, AudioError, OSError) as exc:
             log.error("Озвучка не удалась: %s", exc)

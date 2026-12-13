@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>На слух · Английский</title>
+<title>Болтай · Разговорный английский</title>
 <link rel="stylesheet" href="/app.css">
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <script defer src="/app.js"></script>
@@ -11,12 +11,74 @@
 <body>
 <main>
 <header>
-  <strong><span data-icon="wave"></span>На слух</strong>
-  <button id="settings" aria-label="Настройки"><span id="model">Настройки</span><span data-icon="sliders"></span></button>
+  <strong class="brand"><svg viewBox="0 0 40 40" aria-hidden="true">
+   <path fill="#ff7948" d="M20 2C9 2 2 9 2 19c0 6 3 10 7 13l-1 6 9-3c13 1 21-6 21-16C38 9 31 2 20 2Z"/>
+   <path d="M12 16v3m6-7v11m6-9v7m6-6v3" stroke="#142f35" stroke-width="2.8" stroke-linecap="round" transform="translate(-1 1)"/>
+  </svg>Болтай</strong>
+  <button id="resume" hidden>Продолжить <span data-icon="right"></span></button>
+  <span id="freeBadge" hidden>Бесплатно</span>
+  <button id="settings" hidden aria-label="Настройки"><span id="model">Настройки</span><span data-icon="sliders"></span></button>
 </header>
 <div id="notice" role="alert" hidden></div>
 <div id="loading">Загружаю занятия…</div>
+<section id="welcome" hidden>
+ <h1>Английский<br>как с другом</h1>
+ <p class="lead">Выбери голос и характер ИИ-собеседника. Он может поддержать, подколоть или ответить жёстко, с матом.</p>
+ <button id="choosePartner" class="partnerLink"><span data-icon="sliders"></span><span>Голос и характер</span><span data-icon="right"></span></button>
+ <div id="tones" role="group" aria-label="Манера общения">
+  <button data-tone="neutral">Мягко</button>
+  <button data-tone="casual">По-дружески</button>
+  <button data-tone="savage">Жёстко</button>
+ </div>
+ <div class="scene" id="scene">
+  <div class="exchange">
+   <svg class="buddy" viewBox="0 0 140 134" aria-hidden="true">
+     <ellipse cx="70" cy="122" rx="39" ry="5" fill="#143732" opacity=".12"/>
+     <g id="face">
+      <path d="M22 69C18 0 121-4 118 69" fill="none" stroke="#173938" stroke-width="9"/>
+      <path d="M36 31Q68 0 103 29" fill="none" stroke="#ffb041" stroke-width="7" stroke-linecap="round"/>
+      <path d="M70 26C41 26 22 42 22 67q0 19 18 32l-4 19 24-10c33 6 59-10 59-41 0-25-20-41-49-41Z" fill="#ff824e"/>
+      <path d="M32 63Q44 27 88 34" fill="none" stroke="#ffac71" stroke-width="5" stroke-linecap="round"/>
+      <g fill="#153d3d"><rect x="10" y="52" width="21" height="40" rx="10"/><rect x="109" y="52" width="21" height="40" rx="10"/></g>
+      <g fill="#ffd46a"><rect x="21" y="48" width="12" height="47" rx="6"/><rect x="107" y="48" width="12" height="47" rx="6"/></g>
+      <g fill="none" stroke="#142f35" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <path class="mild" d="M54 60v8m32-8v8M58 81q12 13 24 0"/>
+        <g class="fun"><path d="M46 66q8-11 16 0m16-3q8-11 16 0M55 79q15 4 31-2-2 17-16 17T55 79Z" fill="#fffefa"/></g>
+        <path class="bold" d="M45 51l17 7m16 0 17-7M54 66v2m32-2v2M58 87q12-11 24 0"/>
+        <path class="dry" d="M43 57l16-5m-6 14v1m24-3h14M65 85q13 2 20-7"/>
+        <path class="formal" d="M43 60h21v13H43zm33 0h21v13H76zM64 65h12M62 86h16"/>
+      </g>
+      <path class="bold" d="M115 15l7-10 5 3-9 10Zm9 9 10-6 2 6-10 4Z" fill="#ba4827"/>
+      <path class="fun" d="M119 6l4 10 10 3-10 4-4 10-4-10-10-4 10-3Z" fill="#fcb52a"/>
+     </g>
+   </svg>
+   <div class="yourLine"><b lang="en">I texted my ex again.</b><span>Я опять написал бывшей.</span></div>
+  </div>
+  <div class="sample">
+   <button id="samplePlay" aria-label="Послушать ответ">
+    <span id="sampleIcon" data-icon="play"></span>
+    <span class="sampleTrack"><span class="row"><b id="sampleName">Собеседник</b><small id="sampleTime"></small></span><canvas id="sampleWave" width="620" height="65"></canvas></span>
+   </button>
+   <p lang="en" id="sampleText" aria-live="polite"></p>
+   <button id="sampleTranslate" aria-expanded="false" aria-controls="sampleRu"><span data-icon="volume"></span><span id="sampleLabel">Перевод</span></button>
+   <p id="sampleRu" hidden></p>
+  </div>
+ </div>
+ <button class="primary" id="tryNow"><span data-icon="mic"></span>Начать разговор</button>
+ <small class="reassure" id="toneHint" role="status"></small>
+ <section class="demo">
+  <h2>А если я ошибусь?</h2>
+  <p class="example" lang="en">I <del>text</del> <ins>texted</ins> her yesterday.</p>
+  <p>Собеседник объяснит, что можно поправить. Здесь <b>yesterday</b> означает «вчера», поэтому к <b>text</b> добавляем <b>-ed</b>.</p>
+ </section>
+ <div class="more">
+  <button id="toLesson"><span data-icon="volume"></span><span>Практика на слух<small>Замедли речь и разбери фразу по частям</small></span><span data-icon="right"></span></button>
+  <button id="toProfile"><span data-icon="person"></span><span>Темы для разговора<small>Укажи свой уровень и интересы</small></span><span data-icon="right"></span></button>
+  <button id="toStats"><span data-icon="chart"></span><span>Твой прогресс<small>Следи за темпом речи и повторяй слова</small></span><span data-icon="right"></span></button>
+ </div>
+</section>
 <section id="home" hidden>
+ <button id="backHome"><span data-icon="left"></span>На главную</button>
  <div class="row"><h1>Практика на сегодня</h1><b id="level"></b></div>
  <figure>
  <img src="/trip.svg" width="400" height="210" alt="Горное озеро и домик у тропы">
@@ -24,17 +86,17 @@
  </figure>
  <div class="lesson-nav"><button id="previous" data-icon="left" aria-label="Предыдущая фраза"></button><span id="lessonIndex">Фраза 1 из 2</span><button id="next" data-icon="right" aria-label="Следующая фраза"></button></div>
  <div class="player">
- <button id="play" aria-label="Прослушать фразу Sarah" data-icon="play"></button>
- <div class="track"><div class="row"><b>Sarah</b><small id="time">0:04</small></div><canvas width="620" height="65" id="wave"></canvas></div>
+ <button id="play" aria-label="Прослушать фразу" data-icon="play"></button>
+ <div class="track"><div class="row"><b id="practiceName">Собеседник</b><small id="time">0:04</small></div><canvas width="620" height="65" id="wave"></canvas></div>
  <button id="speed" aria-label="Скорость воспроизведения">1×</button>
  </div>
  <h2 lang="en">Wait, really? You went there on your own? How did it go?</h2>
  <button id="translate"><span data-icon="volume"></span><span id="toggleLabel">Показать перевод</span></button>
- <div id="translation" hidden><p>Подожди, серьёзно? Ты сам туда поехал? Ну и как всё прошло?</p><button id="kira" data-icon="volume" aria-label="Прослушать перевод Киры"></button></div>
+ <div id="translation" hidden><p>Подожди, серьёзно? Ты сам туда поехал? Ну и как всё прошло?</p><button id="kira" data-icon="volume" aria-label="Прослушать перевод"></button></div>
  <details><summary><span data-icon="book"></span>Разобрать фразу<span data-icon="down"></span></summary>
- <p><b>On your own</b> — самостоятельно или в одиночку. Здесь Sarah спрашивает, с кем ты путешествовал.</p>
+ <p><b>On your own</b> — самостоятельно или в одиночку. Здесь тебя спрашивают, ездил ли ты один.</p>
  <p><b>How did it go?</b> — «Как всё прошло?» После <i>did</i> используем <i>go</i>, даже когда речь о прошлом.</p></details>
- <button class="primary" id="start"><span data-icon="mic"></span>Ответить Sarah</button>
+ <button class="primary" id="start"><span data-icon="mic"></span>Ответить голосом или текстом</button>
  <button id="daily"><span data-icon="chart"></span><span id="today"></span><span data-icon="right"></span></button>
 </section>
 <section id="chat" hidden>
@@ -69,6 +131,7 @@
   <button id="accountStats"><strong id="myTurns">0</strong>реплик</button>
   <button id="accountWords"><strong id="myWords">0</strong>слов в словаре</button>
  </div>
+ <button id="accountPartner" class="partnerLink"><span data-icon="wave"></span><span>Мой собеседник<small id="partnerInfo"></small></span><span data-icon="right"></span></button>
  <button id="manage" hidden>Управление приложением<span data-icon="right"></span></button>
  <div id="allowance">
   <div class="row"><b id="tariff"></b><button id="sync" aria-label="Обновить статус">Обновить</button></div>
@@ -113,7 +176,7 @@
  <div class="row"><button id="prevUsers">Назад</button><button id="moreUsers">Ещё</button></div>
 </section>
 <nav hidden>
- <button data-tab="home"><span data-icon="home"></span>Главная</button>
+ <button data-tab="welcome"><span data-icon="home"></span>Главная</button>
  <button data-tab="chat"><span data-icon="talk"></span>Разговор</button>
  <button data-tab="stats"><span data-icon="chart"></span>Прогресс</button>
  <button data-tab="account"><span data-icon="person"></span>Профиль</button>
@@ -121,13 +184,29 @@
 </main>
 <dialog id="confirm"><h2 id="actionTitle"></h2><p id="actionText"></p><div class="row"><button id="no">Отмена</button><button id="yes">Подтвердить</button></div></dialog>
 <dialog id="past"><div class="row"><h2>История</h2><button id="closePast" data-icon="close" aria-label="Закрыть"></button></div><div id="pastList"></div></dialog>
+<dialog id="partner" aria-labelledby="partnerTitle">
+ <form id="partnerForm">
+  <div class="row"><h2 id="partnerTitle">Мой собеседник</h2><button type="button" id="closePartner" data-icon="close" aria-label="Закрыть"></button></div>
+  <label for="partnerName">Имя <small>по желанию</small></label>
+  <input id="partnerName" maxlength="32" autocomplete="off" placeholder="Например, Сэм">
+  <fieldset><legend>Английский голос</legend><div class="voiceList" id="enList"></div></fieldset>
+  <fieldset><legend>Перевод на русский</legend><div class="voiceList" id="ruList"></div></fieldset>
+  <small id="voiceNotice"></small>
+  <label for="character">Характер</label>
+  <select id="character"></select>
+  <p id="characterInfo"></p>
+  <textarea id="customStyle" maxlength="300" rows="3" hidden aria-label="Свой характер" placeholder="Например, шути с сухой иронией, задавай короткие вопросы и не ругайся."></textarea>
+  <button type="button" id="hearCharacter"><span data-icon="play"></span><span>Послушать пример</span></button>
+  <div class="partnerSave"><small id="partnerError" role="status"></small><button class="primary" id="savePartner">Сохранить</button></div>
+ </form>
+</dialog>
 <dialog id="prefs">
  <div class="row"><h2>Настройки</h2><button id="close" aria-label="Закрыть" data-icon="close"></button></div>
  <h3>Преподаватель</h3>
  <div class="switch"><button data-model="gemini">Gemini</button><button data-model="gpt">GPT-4.1</button></div>
  <p id="explain"></p>
  <label>Уровень<select id="levelChoice"><option disabled value="">Выбери</option><option>A1</option><option>A2</option><option>B1</option><option>B2</option><option>C1</option></select></label>
- <label>Манера<select id="styleChoice"><option value="neutral">Ровная</option><option value="casual">Свободная, с матом</option><option value="savage">Жёсткая, с матом</option></select></label>
+ <button class="partnerLink" id="settingsPartner"><span data-icon="wave"></span>Голос и характер<span data-icon="right"></span></button>
  <label>Русский перевод<input id="ruChoice" type="checkbox"></label>
  <label>Голосовые ответы<input id="voiceChoice" type="checkbox"></label>
  <label>Только голос<input id="onlyChoice" type="checkbox"></label>

@@ -94,7 +94,8 @@ class Speech:
         return await self._recognizer.assess(wav_path, duration_sec)
 
     async def synthesize(
-        self, text: str, out_path: Path, *, translation: str = "", tone: str = "neutral"
+        self, text: str, out_path: Path, *, translation: str = "", tone: str = "neutral",
+        voice_en: str = "sarah", voice_ru: str = "kira",
     ) -> int:
         if self._synthesizer is None:
             raise TTSUnavailable("синтез речи не настроен")
@@ -102,7 +103,10 @@ class Speech:
             from .fish import FishSynthesizer
 
             assert isinstance(self._synthesizer, FishSynthesizer)
-            return await self._synthesizer.synthesize(text, out_path, translation=translation, tone=tone)
+            return await self._synthesizer.synthesize(
+                text, out_path, translation=translation, tone=tone,
+                voice_en=voice_en, voice_ru=voice_ru,
+            )
         return await self._synthesizer.synthesize(text, out_path)
 
 

@@ -22,6 +22,7 @@ from aiohttp import web
 from .access import AccessDenied, blocked, manage, overview, plan
 from .audio import AudioError, _run_ffmpeg, wav_duration
 from .config import Config
+from .companions import CHARACTERS, EN_VOICES, RU_VOICES
 from .db import Database, utc_now
 from .llm import LLMError
 from .prompts import build_text_turn, is_short_answer
@@ -59,6 +60,11 @@ async def dashboard(db: Database, uid: int, config: Config) -> dict:
         "access": await plan(db, uid, config),
         "name": profile.display_name, "interests": profile.interests or "",
         "level": profile.level, "model": profile.teacher_model,
+        "partner": {"name": profile.partner_name, "custom": profile.custom_style,
+                    "en": profile.voice_en, "ru": profile.voice_ru},
+        "choices": {"en": {k: v[0] for k, v in EN_VOICES.items()},
+                    "ru": {k: v[0] for k, v in RU_VOICES.items()},
+                    "styles": CHARACTERS, "fish": config.tts_backend == "fish" and bool(config.fish_api_key)},
         "style": profile.tutor_style, "translation": profile.translate_replies,
         "voice": profile.voice_replies, "only": profile.voice_only,
         "limit": config.max_voice_seconds,
@@ -172,8 +178,29 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
         await db.update_profile(uid, display_name=name or None, interests=topics or None, level=body["level"])
         return await state(request)
 
+    async def partner(request):
+        try:
+            choice = await request.json()
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        if not isinstance(choice, dict) or set(choice) != {"name", "style", "custom", "en", "ru"}:
+            raise web.HTTPBadRequest()
+        if not all(isinstance(v, str) for v in choice.values()):
+            raise web.HTTPBadRequest()
+        name = " ".join(choice["name"].split())
+        custom = " ".join(choice["custom"].split())
+        if (len(name) > 32 or len(custom) > 300 or choice["en"] not in EN_VOICES
+                or choice["ru"] not in RU_VOICES or choice["style"] not in CHARACTERS
+                or (choice["style"] == "custom" and not custom)):
+            raise web.HTTPBadRequest()
+        uid = request["uid"]
+        await db.ensure_profile(uid)
+        await db.update_profile(uid, partner_name=name, voice_en=choice["en"], voice_ru=choice["ru"],
+                                tutor_style=choice["style"], custom_style=custom)
+        return await state(request)
+
     async def settings(request):
-        values = {"teacher_model": ("gemini", "gpt"), "tutor_style": ("neutral", "casual", "savage"),
+        values = {"teacher_model": ("gemini", "gpt"), "tutor_style": tuple(k for k in CHARACTERS if k != "custom"),
                   "level": ("A1", "A2", "B1", "B2", "C1")}
         try:
             body = await request.json()
@@ -244,6 +271,12 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
             })
     for route in ("/", "/app.css", "/app.js", "/trip.svg", "/sarah.mp3", "/kira.mp3", "/peak-en.mp3", "/peak-ru.mp3"):
         app.router.add_get(route, page)
+    for style in ("neutral", "casual", "savage"):
+        for lang in ("en", "ru"):
+            app.router.add_get(f"/friend-{style}-{lang}.mp3", page)
+    app.router.add_get("/samples/{file:[a-z-]+[.]mp3}", page)
+    app.router.add_get("/samples/waves.json", page)
+    app.router.add_post("/api/partner", partner)
     app.router.add_get("/api/state", state)
     app.router.add_get("/api/admin", admin)
     app.router.add_post("/api/admin", admin_change)
@@ -264,7 +297,7 @@ async def start_miniapp(bot: Bot, config: Config, db: Database, service: Teacher
         try:
             await bot.set_chat_menu_button(
                 chat_id=None if config.public_access else config.allowed_user_id,
-                menu_button=MenuButtonWebApp(text="На слух", web_app=WebAppInfo(url=url)),
+                menu_button=MenuButtonWebApp(text="Болтай", web_app=WebAppInfo(url=url)),
             )
             log.info("Кнопка Mini App установлена, общий доступ: %s", config.public_access)
         except TelegramAPIError:

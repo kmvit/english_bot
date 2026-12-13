@@ -19,7 +19,7 @@ function icon(el,key){
 }
 document.querySelectorAll('[data-icon]').forEach(el=>icon(el,el.dataset.icon));
 const node=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el};
-let state,tab='home',busy=false,lesson=false,rec,stream,timer,clip,discard=false;
+let state,tab='welcome',busy=false,lesson=false,rec,stream,timer,clip,discard=false;
 const local=!!window.localInit;
 const auth=tg?.initData || window.localInit || '';
 const messages={402:'Пробные ответы закончились. Для продолжения нужен Pro.',400:'Проверь длину сообщения или записи.',401:'Открой приложение заново из меню бота.',403:'Нет доступа к этому профилю.',413:'Запись слишком большая. Сократи её.',415:'Этот формат записи не поддерживается.',422:'Не удалось разобрать речь. Попробуй ещё раз.',429:'Предыдущий ответ ещё готовится.',503:'Преподаватель временно недоступен.'};
@@ -32,25 +32,27 @@ async function api(path,body){
   return res.json();
 }
 function notice(t=''){$('notice').hidden=!t;$('notice').textContent=t}
-const player=new Audio('/sarah.mp3'),kira=new Audio('/kira.mp3');
-function stopAll(){player.pause();kira.pause();document.querySelectorAll('audio').forEach(a=>a.pause())}
+const player=new Audio(),translationAudio=new Audio(),audition=new Audio();
+let library;
+function stopAll(){
+  for(const a of [sample,sampleRu,player,translationAudio,audition,...document.querySelectorAll('audio')])a.pause()
+}
 async function listen(a){
   if(!a.paused){a.pause();return}
   stopAll();try{await a.play()}catch{notice('Не удалось включить звук. Попробуй ещё раз.')}
 }
-const firstBars=[13, 40, 39, 33, 11, 13, 13, 25, 31, 28, 26, 28, 28, 17, 7, 6, 5, 5, 5, 5, 17, 31, 30, 49, 37, 36, 39, 52, 53, 31, 34, 33, 9, 46, 29, 30, 31, 23, 16, 8, 6, 5, 5, 5, 6, 16, 51, 61, 25, 45, 26, 38, 47, 43, 58, 35, 25, 11, 7, 6, 5, 5];
 const firstNotes=document.querySelector('#home details').innerHTML;
 const practices=[
-  {key:'trip',title:'Поездка в горы',en:'/sarah.mp3',ru:'/kira.mp3',bars:firstBars,
+  {key:'trip',title:'Поездка в горы',
    text:document.querySelector('#home h2').textContent,translation:document.querySelector('#translation p').textContent,notes:firstNotes},
-  {key:'peak',title:'На вершине',en:'/peak-en.mp3',ru:'/peak-ru.mp3',bars:[15, 29, 31, 19, 9, 33, 42, 42, 42, 54, 42, 26, 10, 8, 9, 6, 6, 6, 5, 5, 5, 5, 14, 38, 56, 33, 28, 30, 34, 13, 10, 29, 36, 34, 33, 28, 24, 23, 10, 7, 49, 30, 31, 29, 29, 32, 17, 61, 56, 29, 10, 32, 33, 28, 29, 26, 8, 6, 5, 5, 5, 5],
+  {key:'peak',title:'На вершине',
    text:'You did it! How did you feel when you finally got there?',
    translation:'У тебя получилось! Что ты почувствовал, когда наконец добрался?',
    notes:firstNotes.split('</summary>')[0]+'</summary><p><b>You did it!</b> — так поздравляют, когда у человека получилось что-то непростое.</p><p><b>Got there</b> — «добрался туда». Перед <i>there</i> предлог <i>to</i> не нужен.</p>'}
 ];
 let practice=practices[0];
 function pick(n){
-  stopAll();practice=practices[n];player.src=practice.en;kira.src=practice.ru;player.playbackRate=1;$('speed').textContent='1×';
+  stopAll();practice=practices[n];player.src=clipFor("en",practice.key).src;translationAudio.src=clipFor("ru",practice.key).src;player.playbackRate=1;$('speed').textContent='1×';
   $('lessonIndex').textContent='Фраза '+(n+1)+' из 2';
   document.querySelector('figcaption').textContent=practice.title;
   document.querySelector('#home h2').textContent=practice.text;
@@ -60,18 +62,101 @@ function pick(n){
 }
 $('next').onclick=$('previous').onclick=()=>pick(practice===practices[0]?1:0);
 function draw(){
-  const bars=practice.bars;
+  if(!state)return;
+  const {bars,seconds}=clipFor('en',practice.key);
   const c=$('wave').getContext('2d'),t=player.currentTime;
   c.clearRect(0,0,620,65);
   bars.forEach((v,n)=>{c.fillStyle=n/bars.length<t/player.duration?'#ff7846':'#238678';c.beginPath();c.roundRect(n*10,(65-v)/2,6,v,3);c.fill()});
-  $('time').textContent='0:0'+(t?Math.floor(t):4);
-  icon($('play'),player.paused?'play':'pause');icon($('kira'),kira.paused?'volume':'pause');
+  $('time').textContent='0:0'+(t?Math.floor(t):seconds);
+  icon($('play'),player.paused?'play':'pause');icon($('kira'),translationAudio.paused?'volume':'pause');
 }
-for(const a of [player,kira])for(const event of ['play','pause','ended','timeupdate'])a.addEventListener(event,draw);
+for(const a of [player,translationAudio])for(const event of ['play','pause','ended','timeupdate'])a.addEventListener(event,draw);
 $('wave').onclick=e=>{if(player.duration)player.currentTime=e.offsetX/e.target.clientWidth*player.duration};
-$('play').onclick=()=>listen(player);$('kira').onclick=()=>listen(kira);
+$('play').onclick=()=>listen(player);$('kira').onclick=()=>listen(translationAudio);
 $('speed').onclick=()=>{const r=player.playbackRate;player.playbackRate=r===1?.8:r===.8?.65:1;$('speed').textContent=String(player.playbackRate).replace('.',',')+'×'};
-$('translate').onclick=()=>{kira.pause();$('translation').hidden=!$('translation').hidden;$('toggleLabel').textContent=$('translation').hidden?'Показать перевод':'Скрыть перевод'};
+$('translate').onclick=()=>{translationAudio.pause();$('translation').hidden=!$('translation').hidden;$('toggleLabel').textContent=$('translation').hidden?'Показать перевод':'Скрыть перевод'};
+// Пример — только для прослушивания. В историю он не попадает.
+const examples={
+  neutral:['What made you text her? Did she reply?', 'Почему ты решил ей написать? Она ответила?'],
+  casual:['No way! Come on, spill the tea. What did she say?', 'Да ладно! Ну-ка, давай все подробности. Что она сказала?'],
+  savage:['Oh, for fuck’s sake! Again? What the hell did you send her this time?', 'Бля, ну опять?! Что ты ей, чёрт возьми, на этот раз написал?'],
+  sarcastic:['Oh, brilliant. What could possibly go wrong? Did she reply?', 'Блестящий план. Что вообще могло пойти не так? Она ответила?'],
+  strict:['Tell me exactly what you wrote. Use the past tense.', 'Скажи точно, что ты ей написал. Используй прошедшее время.']
+};
+function clipFor(lang,key){
+  const voice=state.partner[lang];
+  return library[voice][key==='custom'?'neutral':key]
+}
+const sample=new Audio(),sampleRu=new Audio();
+let tone='neutral';
+const toneButtons=[...document.querySelectorAll('[data-tone]')];
+function previewTone(key){
+  stopAll();
+  tone=key;
+  $('scene').dataset.tone=key;
+  toneButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tone===key)));
+  sample.src=clipFor('en',key).src;
+  sampleRu.src=clipFor('ru',key).src;
+  const [en,ru]=examples[key]||examples.neutral;
+  $('sampleText').textContent=en;
+  $('sampleRu').textContent=ru;
+  $('sampleName').textContent=state.choices.styles[key][0]+' характер';
+  if(key==='custom')$('sampleName').textContent='Пример голоса';
+  $('sampleRu').hidden=true;
+  $('sampleTranslate').setAttribute('aria-expanded','false');
+  $('sampleLabel').textContent='Перевод';
+  $('toneHint').textContent=key==='custom'?'Твой характер включится в разговоре. Здесь пример голоса.':state.choices.styles[key][1];
+  drawSample();
+}
+function drawSample(){
+  if(!state)return;
+  const c=$('sampleWave').getContext('2d'),{bars,seconds:duration}=clipFor('en',tone);
+  c.clearRect(0,0,620,65);
+  bars.forEach((v,n)=>{
+    c.fillStyle=n/bars.length<sample.currentTime/sample.duration?'#ff7846':'#238678';
+    c.beginPath();c.roundRect(n*10,(65-v)/2,6,v,3);c.fill();
+  });
+  const seconds=sample.currentTime&&!sample.ended?Math.floor(sample.currentTime):duration;
+  $('sampleTime').textContent='0:0'+seconds;
+  icon($('sampleIcon'),sample.paused?'play':'pause');
+  $('samplePlay').setAttribute('aria-label',sample.paused?'Послушать пример ответа':'Пауза');
+}
+toneButtons.forEach(b=>b.onclick=()=>previewTone(b.dataset.tone));
+for(const event of ['timeupdate','play','pause','ended'])sample.addEventListener(event,drawSample);
+$('samplePlay').onclick=()=>listen(sample);
+$('sampleTranslate').onclick=()=>{
+  const visible=$('sampleRu').hidden;
+  $('sampleRu').hidden=!visible;
+  $('sampleTranslate').setAttribute('aria-expanded',String(visible));
+  $('sampleLabel').textContent=visible?'Скрыть перевод':'Перевод';
+  if(visible)listen(sampleRu);else sampleRu.pause()
+};
+$('tryNow').onclick=async()=>{
+  if(busy)return;
+  stopAll();
+  const chosen=tone;
+  lock(true);
+  toneButtons.forEach(b=>b.disabled=true);
+  try{
+    if(state.style!==chosen)update(await api('settings',JSON.stringify({tutor_style:chosen})));
+    if(lesson&&!clip&&!$('text').value){lesson=false;renderHistory()}
+    show('chat');
+    hint();
+  }catch(e){$('toneHint').textContent=e.message}
+  finally{lock(false);toneButtons.forEach(b=>b.disabled=false)}
+};
+$('resume').onclick=()=>show('chat');
+$('toLesson').onclick=()=>show('home');
+$('backHome').onclick=()=>show('welcome');
+$('toProfile').onclick=()=>show('account');
+$('toStats').onclick=()=>show('stats');
+function welcomeHeader(){
+  const intro=tab==='welcome';
+  const canResume=state.total>0||!!clip||!!lesson;
+  $('settings').hidden=intro;
+  $('resume').hidden=!intro||!canResume;
+  $('freeBadge').hidden=!intro||canResume||state.access.billing;
+}
 function hint(){
   if(!state.access.pro&&!state.access.unlimited&&!state.access.left){$('hint').textContent=messages[402];return}
   $('hint').textContent=state.model==='gemini'?'Запись получит Gemini через OpenRouter.':'Голос распознаётся до отправки текста в GPT.';
@@ -114,13 +199,24 @@ $('preferences').onclick=()=>$('settings').click();
 $('accountStats').onclick=()=>show('stats');
 $('accountWords').onclick=()=>{show('stats');$('words').scrollIntoView({block:'center'})};
 function update(s){
-  state=s;renderProfile();renderPlan();
+  const changed=!state||s.style!==state.style||s.partner.en!==state.partner.en||s.partner.ru!==state.partner.ru;
+  state=s;
+  if(changed){
+    pick(practices.indexOf(practice));
+    previewTone(s.style);
+  }
+  $('practiceName').textContent=s.choices.en[s.partner.en];
+  $('partnerInfo').textContent=[s.partner.name||s.choices.en[s.partner.en],s.choices.styles[s.style][0], 'перевод — '+s.choices.ru[s.partner.ru]].join(' · ');
+  $('choosePartner').querySelector('span:nth-child(2)').textContent='Голос и характер';
+  const intro=$('thread').querySelector('.intro');
+  if(intro)intro.textContent=greeting();
+  renderProfile();renderPlan();welcomeHeader();
   $('level').textContent=s.level||'Старт';
   $('model').textContent=s.model==='gemini'?'Gemini':'GPT-4.1';
   $('today').textContent='Голосовых сегодня · '+s.days[6].count;
   $('explain').textContent=s.model==='gemini'?'Gemini 3.1 Flash-Lite получает текст и аудио через OpenRouter.':'GPT получает текст после распознавания голосового.';
   document.querySelectorAll('[data-model]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.model===s.model));
-  $('levelChoice').value=s.level||'';$('styleChoice').value=s.style;
+  $('levelChoice').value=s.level||'';
   $('ruChoice').checked=s.translation;$('voiceChoice').checked=s.voice;$('onlyChoice').checked=s.only;
   $('onlyChoice').disabled=!s.voice;
   $('envInfo').textContent=local?'Локальный режим. История хранится в тестовой базе на Mac.':'Настройки общие с чатом в Telegram.';
@@ -150,20 +246,23 @@ function bubble(text,mine=false){
   const el=node('div',text,'bubble'+(mine?' me':''));
   $('thread').append(el);return el
 }
+function greeting(){
+  return state.partner.name?"Hey, I'm "+state.partner.name+"! What's on your mind?":"Hey! What's on your mind?"
+}
 function renderHistory(){
   $('thread').replaceChildren();
   for(const item of state.history)bubble(item.content,item.role==='user');
-  if(!state.history.length)bubble('Начни разговор на английском. Например, расскажи, как прошёл день.').classList.add('intro')
+  if(!state.history.length)bubble(greeting()).classList.add('intro')
 }
 function scrollEnd(){if(tab==='chat')requestAnimationFrame(()=>window.scrollTo(0,document.body.scrollHeight))}
 function show(id){
   if(rec||stream)return;
-  stopAll();tab=id;
+  stopAll();tab=id;welcomeHeader();
   if(id!=='account')$('saveStatus').textContent='';
-  for(const key of ['home','chat','stats','account','admin'])$(key).hidden=key!==id;
-  document.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-current',el.dataset.tab===id));
+  for(const key of ['welcome','home','chat','stats','account','admin'])$(key).hidden=key!==id;
+  document.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-current',el.dataset.tab===(id==='home'?'welcome':id)));
   if(id==='admin')loadAdmin();
-  if(tg?.BackButton){if(id==='home')tg.BackButton.hide();else tg.BackButton.show()}
+  if(tg?.BackButton){if(id==='welcome')tg.BackButton.hide();else tg.BackButton.show()}
   window.scrollTo(0,0);scrollEnd()
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>show(b.dataset.tab));
@@ -171,7 +270,15 @@ $('daily').onclick=()=>show('stats');
 $('start').onclick=()=>{
   if(!busy&&!clip&&lesson!==practice.key){
     lesson=practice.key;$('thread').replaceChildren();const el=bubble(document.querySelector('#home h2').textContent);
-    const a=node('audio','');a.controls=true;a.src=practice.en;el.append(a)
+    const a=node('audio','');a.controls=true;a.src=clipFor('en',practice.key).src;el.append(a);
+    const starter=practice.key==='trip'?'I went there…':'I felt…';
+    const help=node('button','Начать с «'+starter+'»','starter');
+    help.onclick=()=>{
+      if(!$('text').value.trim()&&!busy&&!clip){
+        $('text').value=starter.slice(0,-1)+' ';inputMode();$('text').focus();help.remove()
+      }
+    };
+    if(!$('text').value.trim())el.append(help)
   }
   show('chat')
 };
@@ -188,17 +295,18 @@ $('settings').onclick=()=>$('prefs').showModal();$('close').onclick=()=>$('prefs
 async function change(key,value){
   const fields=$('prefs').querySelectorAll('select,input,button');
   fields.forEach(b=>b.disabled=true);
-  try{state=await api('settings',JSON.stringify({[key]:value}))}
+  let next=state;
+  try{next=await api('settings',JSON.stringify({[key]:value}))}
   catch(e){$('prefs').close();notice(e.message)}
-  finally{fields.forEach(b=>b.disabled=false);update(state)}
+  finally{fields.forEach(b=>b.disabled=false);update(next)}
 }
 document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>change('teacher_model',b.dataset.model));
-for(const [id,key] of Object.entries({levelChoice:'level',styleChoice:'tutor_style',ruChoice:'translate_replies',voiceChoice:'voice_replies',onlyChoice:'voice_only'})){
+for(const [id,key] of Object.entries({levelChoice:'level',ruChoice:'translate_replies',voiceChoice:'voice_replies',onlyChoice:'voice_only'})){
   $(id).onchange=()=>change(key,$(id).type==='checkbox'?$(id).checked:$(id).value)
 }
 function lock(value){
   busy=value;
-  for(const id of ['text','send','mic','settings','submitVoice','discard','history','start'])$(id).disabled=value;
+  for(const id of ['text','send','mic','settings','submitVoice','discard','history','start','tryNow','accountPartner','choosePartner','settingsPartner'])$(id).disabled=value;
 }
 function clearClip(){
   $('own').pause();if(clip)URL.revokeObjectURL($('own').src);
@@ -218,7 +326,7 @@ async function submit(body){
   try{
     const res=await api('turn',body);
     lesson=false;clearClip();$('text').value='';inputMode();
-    $('thread').querySelector('.intro')?.remove();bubble(res.student,true);
+    $('thread').querySelector('.intro')?.remove();$('thread').querySelector('.starter')?.remove();bubble(res.student,true);
     const el=bubble(res.only&&res.audio?'':res.reply);
     const block=node('div','');
     if(res.translation)block.append(node('p',res.translation));
@@ -268,10 +376,13 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAll();
 window.addEventListener('pagehide',()=>{stopAll();finish(true);endStream()});
 document.addEventListener('play',e=>{if(e.target.tagName==='AUDIO')document.querySelectorAll('audio').forEach(a=>{if(a!==e.target)a.pause()})},true);
 async function init(){
-  $('settings').disabled=true;draw();tg?.ready();tg?.expand();tg?.BackButton?.onClick(()=>show('home'));
+  $('settings').disabled=true;draw();tg?.ready();tg?.expand();tg?.BackButton?.onClick(()=>show('welcome'));
   try{
+    const manifest=await fetch('/samples/waves.json');
+    if(!manifest.ok)throw Error('Не удалось загрузить примеры голосов.');
+    library=await manifest.json();
     await refresh();renderHistory();$('settings').disabled=false;
-    document.querySelector('nav').hidden=false;show(state.access.admin&&location.hash==='#admin'?'admin':state.level&&location.hash!=='#account'?'home':'account')
+    document.querySelector('nav').hidden=false;show(state.access.admin&&location.hash==='#admin'?'admin':location.hash==='#account'?'account':'welcome')
   }catch(e){notice(e.message)}
   finally{$('loading').hidden=true}
 }
@@ -364,4 +475,84 @@ $('prevUsers').onclick=()=>{page--;loadAdmin()};
 $('moreUsers').onclick=()=>{page++;loadAdmin()};
 $('reloadAdmin').onclick=loadAdmin;
 $('search').onsubmit=e=>{e.preventDefault();search=$('query').value.trim();page=0;loadAdmin()};
+
+// Черновик хранится только до сохранения или закрытия окна.
+let draft,playingButton;
+function pausePreview(){
+  if(playingButton)icon(playingButton.querySelector('[data-icon]'),'play');
+  playingButton=null
+}
+audition.onpause=pausePreview;
+audition.onended=pausePreview;
+async function auditionClip(btn,src){
+  if(playingButton===btn&&!audition.paused){audition.pause();return}
+  stopAll();pausePreview();
+  audition.src=src;
+  try{
+    await audition.play();
+    playingButton=btn;
+    icon(btn.querySelector('[data-icon]'),'pause')
+  }catch(e){if(e.name!=='AbortError')$('partnerError').textContent='Не удалось включить пример.'}
+}
+function selectVoice(lang,voice){
+  draft[lang]=voice;
+  for(const b of $(lang+'List').children)b.setAttribute('aria-pressed',String(b.dataset.voice===voice))
+}
+function renderCharacter(){
+  audition.pause();
+  const key=$('character').value;
+  $('customStyle').hidden=key!=='custom';
+  $('customStyle').required=key==='custom';
+  $('hearCharacter').hidden=key==='custom';
+  $('characterInfo').textContent=state.choices.styles[key][1]
+}
+function openPartner(){
+  if(busy)return;
+  stopAll();
+  const {styles}=state.choices;
+  draft={...state.partner};
+  $('partnerName').value=draft.name;
+  $('customStyle').value=draft.custom;
+  $('partnerError').textContent='';
+  $('voiceNotice').textContent=!state.choices.fish?'Для выбранных голосов нужен Fish Audio.':
+    !state.voice?'Голосовые ответы выключены в настройках.':!state.translation?'Перевод выключен в настройках.':'Нажми на голос, чтобы выбрать и послушать.';
+  for(const lang of ['en','ru']){
+    const list=$(lang+'List');
+    list.replaceChildren();
+    for(const [key,name] of Object.entries(state.choices[lang])){
+      const b=node('button',''),mark=node('span','');
+      b.type='button';b.dataset.voice=key;
+      mark.dataset.icon='play';icon(mark,'play');
+      b.append(mark,name);
+      b.onclick=()=>{selectVoice(lang,key);auditionClip(b,library[key].neutral.src)};
+      list.append(b)
+    }
+    selectVoice(lang,draft[lang])
+  }
+  $('character').replaceChildren(...Object.entries(styles).map(([key,[name]])=>new Option(name,key)));
+  $('character').value=tab==='welcome'?tone:state.style;
+  renderCharacter();
+  $('partner').showModal();$('partner').scrollTop=0
+}
+$('character').onchange=renderCharacter;
+$('hearCharacter').onclick=()=>auditionClip($('hearCharacter'),library[draft.en][$('character').value].src);
+$('choosePartner').onclick=$('accountPartner').onclick=openPartner;
+$('settingsPartner').onclick=()=>{$('prefs').close();openPartner()};
+$('closePartner').onclick=()=>$('partner').close();
+$('partner').onclose=()=>{audition.pause();pausePreview()};
+$('partnerForm').onsubmit=async e=>{
+  e.preventDefault();
+  const style=$('character').value,custom=$('customStyle').value.trim();
+  if(style==='custom'&&!custom){$('partnerError').textContent='Добавь описание характера.';return}
+  const choice={...draft,name:$('partnerName').value.trim(),style,custom};
+  const fields=$('partnerForm').querySelectorAll('button,input,textarea,select');
+  fields.forEach(b=>b.disabled=true);
+  try{
+    const next=await api('partner',JSON.stringify(choice));
+    update(next);
+    if(tone!==next.style)previewTone(next.style);
+    $('partner').close()
+  }catch(error){$('partnerError').textContent=error.message}
+  finally{fields.forEach(b=>b.disabled=false)}
+};
 init();

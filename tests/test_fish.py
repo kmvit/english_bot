@@ -103,3 +103,15 @@ async def test_voice_only_returns_text_when_fish_is_down(monkeypatch):
     await _reply_turn(message, service, "Hi", "Hi", user_id=1)
     assert service.voice_answer.await_args.kwargs == {"translation": "Ты и я?", "tone": "curious"}
     message.answer.assert_awaited_once_with("You &amp; me?\n\n🇷🇺 Ты и я?")
+
+
+async def test_fish_uses_selected_voice_pair(fish, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+    from bot.companions import EN_VOICES, RU_VOICES
+    cfg, speech, requests = fish
+    monkeypatch.setattr("bot.speech.fish._run_ffmpeg", AsyncMock())
+    await speech.synthesize("Hello", tmp_path / "pair.wav", translation="Привет",
+                            voice_en="alex", voice_ru="egor")
+    assert {q["reference_id"] for q in requests} == {EN_VOICES["alex"][1], RU_VOICES["egor"][1]}
+    await speech.synthesize("Hello", tmp_path / "default.wav")
+    assert requests[-1]["reference_id"] == cfg.fish_voice_en

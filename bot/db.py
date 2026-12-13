@@ -132,6 +132,10 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("profile", "voice_only", "INTEGER NOT NULL DEFAULT 0"),
     ("profile", "translate_replies", "INTEGER NOT NULL DEFAULT 1"),
     ("profile", "teacher_model", "TEXT NOT NULL DEFAULT 'gemini'"),
+    ("profile", "voice_en", "TEXT NOT NULL DEFAULT 'sarah'"),
+    ("profile", "voice_ru", "TEXT NOT NULL DEFAULT 'kira'"),
+    ("profile", "partner_name", "TEXT NOT NULL DEFAULT ''"),
+    ("profile", "custom_style", "TEXT NOT NULL DEFAULT ''"),
     ("profile", "tutor_style", "TEXT NOT NULL DEFAULT 'neutral'"),
     ("errors", "drill_due", "TEXT"),
     ("errors", "drill_streak", "INTEGER NOT NULL DEFAULT 0"),
@@ -170,6 +174,10 @@ class Profile:
     translate_replies: bool = True
     #: Манера учителя: neutral | casual | savage.
     tutor_style: str = "neutral"
+    voice_en: str = "sarah"
+    voice_ru: str = "kira"
+    partner_name: str = ""
+    custom_style: str = ""
     teacher_model: str = "gemini"
     messages_total: int = 0
     level_checked_at_message: int = 0
@@ -326,6 +334,10 @@ class Database:
             voice_only=bool(row["voice_only"]),
             translate_replies=bool(row["translate_replies"]),
             teacher_model=row["teacher_model"],
+            voice_en=row["voice_en"],
+            voice_ru=row["voice_ru"],
+            partner_name=row["partner_name"],
+            custom_style=row["custom_style"],
             tutor_style=row["tutor_style"] or "neutral",
             messages_total=row["messages_total"],
             level_checked_at_message=row["level_checked_at_message"],
@@ -344,6 +356,7 @@ class Database:
             "voice_only",
             "translate_replies",
             "tutor_style",
+            "voice_en", "voice_ru", "partner_name", "custom_style",
             "teacher_model",
             "messages_total",
             "level_checked_at_message",

@@ -10,6 +10,7 @@ import httpx
 
 from ..audio import _run_ffmpeg
 from ..config import Config
+from ..companions import EN_VOICES, RU_VOICES
 from ..parsing import VOICE_TONES
 from . import FISH, SpeechError
 
@@ -43,12 +44,14 @@ class FishSynthesizer:
         return response.content
 
     async def synthesize(
-        self, text: str, out_path: Path, *, translation: str = "", tone: str = "neutral"
+        self, text: str, out_path: Path, *, translation: str = "", tone: str = "neutral",
+        voice_en: str = "sarah", voice_ru: str = "kira",
     ) -> int:
         cfg = self.config
-        voice = cfg.fish_voice_en
+        voice = EN_VOICES[voice_en][1] if voice_en in EN_VOICES and voice_en != "sarah" else cfg.fish_voice_en
+        ru = RU_VOICES[voice_ru][1] if voice_ru in RU_VOICES and voice_ru != "kira" else cfg.fish_voice_ru
         if re.search("[А-Яа-яЁё]", text) and not re.search("[A-Za-z]", text):
-            voice = cfg.fish_voice_ru
+            voice = ru
             translation = ""
         async with httpx.AsyncClient(
             headers={"Authorization": f"Bearer {cfg.fish_api_key}", "model": "s3-pro-free"},
@@ -56,7 +59,7 @@ class FishSynthesizer:
         ) as client:
             parts = [self._part(client, text, voice, tone)]
             if translation:
-                parts.append(self._part(client, translation, cfg.fish_voice_ru, tone))
+                parts.append(self._part(client, translation, ru, tone))
             results = await asyncio.gather(*parts, return_exceptions=True)
 
         args = []
