@@ -36,6 +36,11 @@ class FakeTeacher:
         )
         self.fail = False
 
+    gemini = False
+
+    def for_profile(self, profile):
+        return self
+
     async def reply(self, profile, recurring_errors, history, user_turn, known_words=()):
         self.calls.append(
             {

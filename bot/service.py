@@ -14,13 +14,15 @@ from .config import Config
 from .costs import LLM, STT, TTS, TokenUsage, llm_cost, stt_cost, tts_cost
 from .db import Database, utc_now
 from .formatting import LOOKUP_HINT, render_reply, render_weekly_digest
-from .parsing import Lookup
+from .parsing import Lookup, TeacherReply
 from .prompts import (
     DAILY_QUESTION_SYSTEM,
     EXPLAIN_SYSTEM,
     TRANSLATE_SYSTEM,
     build_daily_turn,
     build_explain_turn,
+    build_voice_turn,
+    is_short_answer,
 )
 from .llm import LLMError, Teacher
 from .speech import Speech, SpeechError
@@ -79,6 +81,44 @@ class TurnResult:
     tone: str = "neutral"
 
 
+class NoSpeech(SpeechError):
+    """В записи не удалось разобрать ни одного слова."""
+
+
+def _spoken_words(text: str) -> str:
+    text = text.casefold().replace("’", "'")
+    text = text.replace("can't", "can not").replace("won't", "will not")
+    return " ".join(re.findall(r"\w+", text.replace("n't", " not")))
+
+
+def _clean_gemini(reply: TeacherReply, student: str, *, audio: bool, short_limit: int) -> None:
+    # Исправление должно ссылаться на эту реплику и действительно менять слова.
+    source = f" {_spoken_words(student)} "
+    # Убираем только пустое вступление, если за ним уже есть вопрос.
+    match = re.match(
+        r"^(?:That sounds|It sounds|That's) (?:like )?(?:really |very )?"
+        r"(?:fun|nice|interesting|great|exciting|wonderful|lovely|a lot of fun)[!.] +(.+\?)$",
+        reply.reply, re.IGNORECASE,
+    )
+    if match and not reply.reply_ru:
+        reply.reply = match[1]
+    reply.corrections = [
+        c for c in reply.corrections
+        if _spoken_words(c.original) and _spoken_words(c.corrected)
+        and f" {_spoken_words(c.original)} " in source
+        and _spoken_words(c.original) != _spoken_words(c.corrected)
+    ][:3]
+    reply.pronunciation = [
+        tip for tip in reply.pronunciation
+        if audio and f" {_spoken_words(tip.word)} " in source and tip.phoneme and tip.tip
+    ][:1]
+    reply.new_errors = [
+        err for err in reply.new_errors if reply.corrections and err.type != "pronunciation"
+    ]
+    if not is_short_answer(student, short_limit):
+        reply.expand = ""
+
+
 class TeacherService:
     def __init__(
         self,
@@ -100,6 +140,9 @@ class TeacherService:
         llm_turn: str,
         history_entry: str,
         assessment: Assessment | None = None,
+        *,
+        wav_path: Path | None = None,
+        duration: float = 0.0,
     ) -> TurnResult:
         """Один ход диалога. Бросает LLMError, если модель недоступна."""
         profile = await self._db.ensure_profile(user_id)
@@ -107,12 +150,47 @@ class TeacherService:
         history = await self._db.get_history(user_id, self._config.history_limit)
         known = await self._db.recent_words(user_id, limit=KNOWN_WORDS_IN_PROMPT)
 
-        result = await self._teacher.reply(
-            profile, recurring, history, llm_turn, [w.word for w in known]
-        )
-        await self._log_llm(user_id, result.usage, result.model)
+        teacher = self._teacher.for_profile(profile)
+        words = [w.word for w in known]
+        result = None
+        if teacher.gemini:
+            audio = await asyncio.to_thread(wav_path.read_bytes) if wav_path else None
+            try:
+                candidate = await teacher.reply(
+                    profile, recurring, history, llm_turn, words, audio=audio
+                )
+            except LLMError:
+                log.warning("Gemini недоступен, пробую GPT")
+            else:
+                await self._log_llm(user_id, candidate.usage, candidate.model)
+                if (candidate.reply.raw_json_ok and candidate.reply.reply
+                        and (wav_path is None or candidate.transcript)):
+                    result = candidate
+                    if wav_path is not None:
+                        history_entry = result.transcript
+                        count = len(history_entry.split())
+                        fluency = {"words": count, "wpm": 60 * count / duration} if duration else {}
+                        assessment = Assessment(history_entry, duration_sec=duration, fluency=fluency)
+                        await self._db.add_usage(user_id, kind=STT, cost_usd=0, audio_seconds=duration)
+                    _clean_gemini(result.reply, history_entry, audio=wav_path is not None,
+                                  short_limit=self._config.short_answer_words)
+                else:
+                    log.warning("Неполный ответ Gemini, пробую GPT")
+
+        if result is None:
+            if wav_path is not None:
+                assessment = await self.transcribe(wav_path, user_id, duration)
+                if assessment.is_empty:
+                    raise NoSpeech()
+                history_entry = assessment.transcript
+                short = is_short_answer(history_entry, self._config.short_answer_words)
+                llm_turn = build_voice_turn(assessment, short)
+            result = await self._teacher.reply(profile, recurring, history, llm_turn, words)
+            await self._log_llm(user_id, result.usage, result.model)
 
         reply = result.reply
+        if not profile.translate_replies:
+            reply.reply_ru = ""
         await self._db.add_message(user_id, "user", history_entry)
         if reply.reply:
             await self._db.add_message(user_id, "assistant", reply.reply)
@@ -178,14 +256,15 @@ class TeacherService:
 
     async def translate_reply(self, user_id: int, reply_text: str) -> str:
         """Перевести ответ учителя на русский. Бросает LLMError."""
-        text, usage, model = await self._teacher.plain(TRANSLATE_SYSTEM, reply_text)
+        profile = await self._db.ensure_profile(user_id)
+        text, usage, model = await self._teacher.for_profile(profile).plain(TRANSLATE_SYSTEM, reply_text)
         await self._log_llm(user_id, usage, model)
         return text
 
     async def explain_reply(self, user_id: int, reply_text: str) -> str:
         """Разобрать исправления подробнее. Бросает LLMError."""
         profile = await self._db.ensure_profile(user_id)
-        text, usage, model = await self._teacher.plain(
+        text, usage, model = await self._teacher.for_profile(profile).plain(
             EXPLAIN_SYSTEM, build_explain_turn(reply_text, profile.level)
         )
         await self._log_llm(user_id, usage, model)
@@ -201,7 +280,8 @@ class TeacherService:
         Возвращает карточку и id сохранённого слова — по нему ученик может
         передумать и убрать слово. None — если модель ответила не по делу.
         """
-        card, usage, model = await self._teacher.lookup(fragment, context, question)
+        profile = await self._db.ensure_profile(user_id)
+        card, usage, model = await self._teacher.for_profile(profile).lookup(fragment, context, question)
         await self._log_llm(user_id, usage, model)
         if card is None:
             return None
@@ -224,7 +304,7 @@ class TeacherService:
         """Сгенерировать утренний вопрос с опорой на последние разговоры."""
         profile = await self._db.ensure_profile(user_id)
         recent = await self._db.recent_topics(user_id, limit=6)
-        text, usage, model = await self._teacher.plain(
+        text, usage, model = await self._teacher.for_profile(profile).plain(
             DAILY_QUESTION_SYSTEM,
             build_daily_turn(profile.level, profile.interests, recent),
             max_tokens=256,
@@ -267,7 +347,7 @@ class TeacherService:
 
         error_tasks: list[dict[str, Any]] = []
         if errors:
-            exercises, usage, model = await self._teacher.make_drill(
+            exercises, usage, model = await self._teacher.for_profile(profile).make_drill(
                 profile, [error.description for error in errors]
             )
             await self._log_llm(user_id, usage, model)
@@ -284,7 +364,7 @@ class TeacherService:
         word_tasks: list[dict[str, Any]] = []
         if words:
             try:
-                exercises, usage, model = await self._teacher.make_word_drill(
+                exercises, usage, model = await self._teacher.for_profile(profile).make_word_drill(
                     profile, [(w.word, w.meaning or "") for w in words]
                 )
             except LLMError:
@@ -305,7 +385,8 @@ class TeacherService:
     async def check_drill_answer(
         self, user_id: int, exercise: dict[str, Any], student_answer: str
     ) -> tuple[bool, str]:
-        correct, feedback, usage, model = await self._teacher.check_drill(
+        profile = await self._db.ensure_profile(user_id)
+        correct, feedback, usage, model = await self._teacher.for_profile(profile).check_drill(
             exercise.get("sentence", ""),
             exercise.get("answer", ""),
             student_answer,
@@ -378,7 +459,8 @@ class TeacherService:
     async def _update_level(self, user_id: int, total: int) -> None:
         try:
             samples = await self._db.recent_user_messages(user_id, LEVEL_CHECK_SAMPLE)
-            level, usage, model = await self._teacher.assess_level(samples)
+            profile = await self._db.ensure_profile(user_id)
+            level, usage, model = await self._teacher.for_profile(profile).assess_level(samples)
             await self._log_llm(user_id, usage, model)
             fields = {"level_checked_at_message": total}
             if level:

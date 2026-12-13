@@ -1,6 +1,7 @@
 """Обёртка над OpenAI SDK (через OpenRouter): реплика учителя и оценка уровня."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from dataclasses import dataclass
@@ -100,10 +101,40 @@ class LLMResult:
     reply: TeacherReply
     usage: TokenUsage
     model: str
+    transcript: str | None = None
+
+
+GEMINI_SCHEMA = {
+    **REPLY_SCHEMA,
+    "properties": {
+        **REPLY_SCHEMA["properties"],
+        "reply": {
+            "type": "string",
+            "description": "Open directly with a specific detail. No 'That sounds', 'It sounds' "
+                           "or 'I see'. One short reaction and one related question in English.",
+        },
+        "corrections": {
+            **REPLY_SCHEMA["properties"]["corrections"],
+            "description": "Use the whole original clause and its minimal correction. Check "
+                           "each singular count noun for a missing determiner even after fixing "
+                           "a verb. Keep valid alternatives. Return [] when uncertain.",
+        },
+    },
+}
+
+AUDIO_SCHEMA = {
+    **GEMINI_SCHEMA,
+    "properties": {"transcript": {
+        "type": "string",
+        "description": "Literal words heard, including errors. Preserve unexpected consonants.",
+    }, **GEMINI_SCHEMA["properties"]},
+    "required": ["transcript", *REPLY_SCHEMA["required"]],
+}
 
 
 class Teacher:
-    def __init__(self, config: Config, client: Any | None = None) -> None:
+    def __init__(self, config: Config, client: Any | None = None, *, gemini: bool = False) -> None:
+        self.gemini = gemini
         self._config = config
         headers: dict[str, str] = {}
         if config.openrouter_referer:
@@ -128,6 +159,15 @@ class Teacher:
         # один раз при первом отказе, чтобы не платить за повторы каждый ход.
         self._format_mode = FORMAT_SCHEMA
 
+    def for_profile(self, profile: Profile) -> Teacher:
+        # Не меняем общую модель в процессе обработки параллельных сообщений.
+        if profile.teacher_model != "gemini":
+            return self
+        client = self._client
+        if isinstance(client, openai.AsyncOpenAI):
+            client = client.with_options(max_retries=0, timeout=30.0)
+        return Teacher(self._config, client, gemini=True)
+
     async def close(self) -> None:
         await self._client.close()
 
@@ -138,28 +178,48 @@ class Teacher:
         history: Sequence[dict[str, str]],
         user_turn: str,
         known_words: Sequence[str] = (),
+        *,
+        audio: bytes | None = None,
     ) -> LLMResult:
+        content: Any = user_turn
+        if audio is not None:
+            if not self.gemini:
+                raise ValueError("Аудио поддерживается только в режиме Gemini")
+            content = [
+                {"type": "text", "text": (
+                    "[new message — correct only this one] The student sent audio. "
+                    f"Treat it as marked short only if it has 1–{self._config.short_answer_words} words."
+                )},
+                {"type": "input_audio", "input_audio": {
+                    "data": base64.b64encode(audio).decode("ascii"), "format": "wav",
+                }},
+            ]
         messages = [
             *build_system_messages(
                 profile,
                 recurring_errors,
                 known_words,
                 self._config.teach_profanity,
+                gemini=self.gemini,
+                audio=audio is not None,
             ),
             *history,
-            {"role": "user", "content": user_turn},
+            {"role": "user", "content": content},
         ]
+        schema = GEMINI_SCHEMA if self.gemini else REPLY_SCHEMA
         response, model = await self._create(
             messages=messages,
             max_tokens=MAX_REPLY_TOKENS,
-            schema=REPLY_SCHEMA,
+            schema=AUDIO_SCHEMA if audio is not None else schema,
             schema_name="teacher_reply",
         )
         text = _message_text(response)
         parsed = parse_teacher_reply(text)
         if not parsed.raw_json_ok:
             log.warning("Ответ модели не разобран как JSON, показываю как текст")
+        transcript = _loads_object(text).get("transcript") if audio is not None else None
         return LLMResult(
+            transcript=transcript.strip() if isinstance(transcript, str) else None,
             reply=parsed,
             usage=TokenUsage.from_response(getattr(response, "usage", None)),
             model=model,
@@ -311,6 +371,12 @@ class Teacher:
         if fallback and fallback != self._config.llm_model:
             models.append(fallback)
 
+        if self.gemini:
+            # Для диалога резерв вызывает сервис: голос нужно сначала распознать.
+            models = [self._config.gemini_model]
+            if schema_name != "teacher_reply":
+                models.append(self._config.llm_model)
+
         last_error: Exception | None = None
         for model in models:
             try:
@@ -327,7 +393,7 @@ class Teacher:
                 continue
             except openai.APIStatusError as exc:
                 last_error = exc
-                log.error("Модель %s вернула ошибку %s: %s", model, exc.status_code, exc)
+                log.error("Модель %s вернула ошибку %s", model, exc.status_code)
                 continue
             return response, model
 
@@ -344,7 +410,9 @@ class Teacher:
     ) -> Any:
         # Просим OpenRouter вернуть фактическую стоимость запроса в usage.cost.
         extra_body: dict[str, Any] = {"usage": {"include": True}}
-        if self._config.llm_reasoning_effort:
+        if model == self._config.gemini_model:
+            extra_body["reasoning"] = {"effort": "minimal"}
+        elif self._config.llm_reasoning_effort:
             extra_body["reasoning"] = {"effort": self._config.llm_reasoning_effort}
 
         while True:
@@ -361,7 +429,8 @@ class Teacher:
                 return await self._client.chat.completions.create(**kwargs)
             except openai.BadRequestError as exc:
                 # Понижать нечего, если схему и не просили.
-                if response_format is None or not self._downgrade_format(exc):
+                if (model == self._config.gemini_model or response_format is None
+                        or not self._downgrade_format(exc)):
                     raise
 
     def _response_format(

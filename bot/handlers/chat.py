@@ -12,7 +12,6 @@ from aiogram.types import CallbackQuery, FSInputFile, Message
 from aiogram.utils.chat_action import ChatActionSender
 
 from .. import keyboards as kb
-from ..assessment import Assessment
 from ..audio import AudioError, ogg_to_wav, wav_duration
 from ..config import Config
 from ..db import Database
@@ -21,10 +20,9 @@ from ..llm import LLMError
 from ..prompts import (
     build_text_turn,
     build_topic_turn,
-    build_voice_turn,
     is_short_answer,
 )
-from ..service import TeacherService
+from ..service import NoSpeech, TeacherService
 from ..speech import SpeechError
 
 log = logging.getLogger(__name__)
@@ -43,7 +41,9 @@ async def _reply_turn(
     service: TeacherService,
     llm_turn: str,
     history_entry: str,
-    assessment: Assessment | None = None,
+    *,
+    wav_path: Path | None = None,
+    duration: float = 0.0,
     user_id: int | None = None,
 ) -> None:
     """Спросить модель, отправить текст и (если включено) голосовой ответ.
@@ -55,8 +55,15 @@ async def _reply_turn(
     async with ChatActionSender.typing(bot=message.bot, chat_id=message.chat.id):
         try:
             result = await service.handle_turn(
-                user_id, llm_turn, history_entry, assessment
+                user_id, llm_turn, history_entry, wav_path=wav_path, duration=duration
             )
+        except NoSpeech:
+            await message.answer(NOT_RECOGNIZED)
+            return
+        except SpeechError as exc:
+            log.error("Ошибка распознавания речи: %s", exc)
+            await message.answer(SPEECH_DOWN)
+            return
         except LLMError as exc:
             log.error("LLM недоступна: %s", exc)
             await message.answer(LLM_DOWN)
@@ -156,26 +163,11 @@ async def on_voice(
                 await message.answer(AUDIO_DOWN)
                 return
 
-            seconds = wav_duration(wav_path) or float(duration)
-            try:
-                assessment = await service.transcribe(wav_path, message.from_user.id, seconds)
-            except SpeechError as exc:
-                log.error("Ошибка распознавания речи: %s", exc)
-                await message.answer(SPEECH_DOWN)
-                return
-
-        if assessment.is_empty:
-            await message.answer(NOT_RECOGNIZED)
+        seconds = wav_duration(wav_path) or float(duration)
+        if seconds > config.max_voice_seconds + 0.5:
+            await message.answer(render_voice_too_long(round(seconds), config.max_voice_seconds))
             return
-
-        short = is_short_answer(assessment.transcript, config.short_answer_words)
-        await _reply_turn(
-            message,
-            service,
-            build_voice_turn(assessment, short),
-            assessment.transcript,
-            assessment,
-        )
+        await _reply_turn(message, service, "", "", wav_path=wav_path, duration=seconds)
 
 
 async def on_text(message: Message, service: TeacherService, config: Config) -> None:

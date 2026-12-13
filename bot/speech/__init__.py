@@ -83,9 +83,9 @@ class Speech:
     def tts_is_billable(self) -> bool:
         return self.synthesizer_name == AZURE
 
-    async def warmup(self) -> None:
+    async def warmup(self, *, recognition: bool = True) -> None:
         """Прогреть бэкенды, которые это умеют: модель распознавания и голос."""
-        for backend in (self._recognizer, self._synthesizer):
+        for backend in (self._recognizer if recognition else None, self._synthesizer):
             warmup = getattr(backend, "warmup", None)
             if warmup is not None:
                 await warmup()

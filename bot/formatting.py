@@ -115,7 +115,7 @@ def _score_line(label: str, value: float | None) -> str:
 
 PRONUNCIATION_OFF = (
     "<i>Баллы произношения по фонемам появятся, когда подключим Azure — "
-    "локальный Whisper их не даёт.</i>"
+    "Gemini и Whisper их не дают.</i>"
 )
 
 
@@ -219,8 +219,14 @@ def render_lookup(card: Lookup) -> str:
 
 def render_settings(profile: Profile) -> str:
     voice = "включены" if profile.voice_replies else "выключены"
+    teacher = (
+        "Gemini 3.1 Flash-Lite получает аудио через OpenRouter."
+        if profile.teacher_model == "gemini"
+        else "GPT-4.1 получает текст после распознавания речи."
+    )
     return (
         "<b>Настройки</b>\n"
+        f"{teacher}\n\n"
         f"Уровень: {_e(profile.level or 'не задан')}\n"
         f"Интересы: {_e(profile.interests or 'не заданы')}\n"
         f"Голосовые ответы: {voice}"

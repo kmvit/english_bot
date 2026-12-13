@@ -25,12 +25,13 @@ HELP_TEXT = (
     "<b>Что я умею</b>\n"
     "Пиши или присылай голосовые на английском — я отвечаю, исправляю ошибки "
     "и разбираю произношение.\n\n"
+    "По умолчанию Gemini получает запись через OpenRouter. В /settings можно выбрать GPT с расшифровкой на сервере.\n\n"
     "Под каждым моим ответом есть кнопки «Перевести» и «Подробнее».\n\n"
     "<b>Непонятное слово</b> — выдели его прямо в моём сообщении и нажми "
     "«Ответить». Разберу, покажу пример и положу в словарь; потом спрошу "
     "его на тренировке. Можно к выделенному дописать свой вопрос.\n\n"
     "/topic &lt;тема&gt; — начать разговор на тему\n"
-    "/settings — уровень, интересы, голосовые ответы\n"
+    "/settings — преподаватель, уровень, интересы, голосовые ответы\n"
     "/mistakes — мои частые ошибки\n"
     "/progress — динамика произношения\n"
     "/cost — расходы за месяц\n"
@@ -212,6 +213,18 @@ async def cfg_translate(callback: CallbackQuery, db: Database) -> None:
     await _show_settings(callback, db)
 
 
+async def cfg_model(callback: CallbackQuery, db: Database) -> None:
+    model = (callback.data or "").removeprefix(kb.CFG_MODEL)
+    if model not in kb.TEACHER_MODELS:
+        await callback.answer("Неизвестная модель")
+        return
+    user_id = callback.from_user.id
+    await db.ensure_profile(user_id)
+    await db.update_profile(user_id, teacher_model=model)
+    await callback.answer(f"Преподаватель — {kb.TEACHER_MODELS[model]}")
+    await _show_settings(callback, db)
+
+
 async def cfg_style(callback: CallbackQuery, db: Database) -> None:
     """Манера переключается по кругу: вариантов три, отдельного экрана не нужно."""
     profile = await db.ensure_profile(callback.from_user.id)
@@ -302,6 +315,7 @@ def build() -> Router:
     router.callback_query.register(cfg_voice, F.data == kb.CFG_VOICE)
     router.callback_query.register(cfg_voice_only, F.data == kb.CFG_VOICE_ONLY)
     router.callback_query.register(cfg_translate, F.data == kb.CFG_TRANSLATE)
+    router.callback_query.register(cfg_model, F.data.startswith(kb.CFG_MODEL))
     router.callback_query.register(cfg_style, F.data == kb.CFG_STYLE)
     router.callback_query.register(cfg_daily, F.data == kb.CFG_DAILY)
     router.callback_query.register(cfg_daily_set, F.data.startswith(kb.CFG_DAILY_SET))

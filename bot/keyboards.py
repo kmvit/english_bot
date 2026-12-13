@@ -28,6 +28,8 @@ CFG_INTERESTS = "cfg:interests"
 CFG_VOICE = "cfg:voice"
 CFG_VOICE_ONLY = "cfg:voiceonly"
 CFG_TRANSLATE = "cfg:translate"
+CFG_MODEL = "cfg:model:"
+TEACHER_MODELS = {"gemini": "Gemini", "gpt": "GPT-4.1"}
 CFG_STYLE = "cfg:style"
 CFG_DAILY = "cfg:daily"
 CFG_DAILY_SET = "cfg:daily:"
@@ -88,6 +90,13 @@ def settings_menu(profile: Profile) -> InlineKeyboardMarkup:
         else "⏰ Вопрос по утрам: выкл"
     )
     rows = [
+        [
+            InlineKeyboardButton(
+                text=("✓ " if key == profile.teacher_model else "") + label,
+                callback_data=CFG_MODEL + key,
+            )
+            for key, label in TEACHER_MODELS.items()
+        ],
         [
             InlineKeyboardButton(
                 text=f"Уровень: {profile.level or 'не задан'}", callback_data=CFG_LEVEL

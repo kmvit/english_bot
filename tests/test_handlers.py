@@ -526,6 +526,8 @@ async def test_settings_shows_profile(
     assert "Голосовые ответы: включены" in sent.text
     labels = [b.text for row in sent.reply_markup.inline_keyboard for b in row]
     assert labels == [
+        "✓ Gemini",
+        "GPT-4.1",
         "Уровень: B1",
         "Интересы",
         "⏰ Вопрос по утрам: выкл",
@@ -1240,3 +1242,19 @@ async def test_quote_works_during_a_drill(
 
     assert dispatcher["_teacher"].lookup_calls
     assert dispatcher["_teacher"].check_calls == []
+
+
+async def test_settings_teacher_buttons(dispatcher, telegram_bot, session, db):
+    await db.ensure_profile(USER)
+    await db.update_profile(USER, tutor_style="savage")
+    await db.add_message(USER, "user", "I like trains")
+    for idx, (model, label) in enumerate([("gpt", "GPT-4.1"), ("gemini", "Gemini")], 1):
+        await dispatcher.feed_raw_update(
+            telegram_bot, callback_update(f"cfg:model:{model}", update_id=idx)
+        )
+        profile = await db.get_profile(USER)
+        assert profile.teacher_model == model
+        assert profile.tutor_style == "savage"
+        assert len(await db.get_history(USER, 10)) == 1
+        menu = session.messages()[-1].reply_markup
+        assert [b.text for b in menu.inline_keyboard[0] if b.text.startswith("✓")] == [f"✓ {label}"]

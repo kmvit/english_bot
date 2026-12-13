@@ -1,6 +1,8 @@
 """/mistakes, /progress, /cost."""
 from __future__ import annotations
 
+from html import escape
+
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
@@ -75,7 +77,9 @@ async def cmd_cost(message: Message, db: Database, config: Config) -> None:
             f"{name}: {format_usd(cost)} ({int(row.get('calls') or 0)} запросов{detail})"
         )
     lines.append(f"\n<b>Итого: {format_usd(total)}</b>")
-    lines.append(f"<i>Модель: {config.llm_model}</i>")
+    profile = await db.ensure_profile(message.from_user.id)
+    model = config.gemini_model if profile.teacher_model == "gemini" else config.llm_model
+    lines.append(f"<i>Сейчас выбрана модель {escape(model)}</i>")
     await message.answer("\n".join(lines))
 
 

@@ -84,6 +84,7 @@ class Config:
     azure_speech_region: str = ""
 
     llm_base_url: str = DEFAULT_BASE_URL
+    gemini_model: str = "google/gemini-3.1-flash-lite"
     llm_model: str = "openai/gpt-4.1"
     llm_fallback_model: str = "openai/gpt-4.1-mini"
     # Только для reasoning-моделей OpenAI (o-серия, gpt-5): low | medium | high.
@@ -157,6 +158,7 @@ def load_config() -> Config:
         azure_speech_key=azure_key,
         azure_speech_region=azure_region,
         llm_base_url=os.getenv("LLM_BASE_URL", DEFAULT_BASE_URL),
+        gemini_model=_opt("GEMINI_MODEL") or Config.gemini_model,
         llm_model=os.getenv("LLM_MODEL", "openai/gpt-4.1"),
         llm_fallback_model=os.getenv("LLM_FALLBACK_MODEL", "openai/gpt-4.1-mini"),
         llm_reasoning_effort=_opt("LLM_REASONING_EFFORT"),

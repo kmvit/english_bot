@@ -100,18 +100,20 @@ async def run(config: Config) -> None:
     scheduler_task = asyncio.create_task(scheduler.run())
 
     await bot.set_my_commands(COMMANDS)
+    profile = await db.get_profile(config.allowed_user_id)
+    gemini = profile is None or profile.teacher_model == "gemini"
     log.info(
         "Бот запущен. Прокси: %s | модель: %s | распознавание: %s (произношение: %s) | озвучка: %s",
         config.proxy_url or "нет",
-        config.llm_model,
-        speech.recognizer_name,
+        config.gemini_model if gemini else config.llm_model,
+        "Gemini (аудио)" if gemini else speech.recognizer_name,
         "да" if speech.assesses_pronunciation else "нет",
         speech.synthesizer_name,
     )
     # Прогрев в фоне: загрузка модели не должна задерживать старт polling.
     warmup = getattr(speech, "warmup", None)
     if warmup is not None:
-        asyncio.create_task(warmup())
+        asyncio.create_task(warmup(recognition=not gemini))
     try:
         await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types())
     finally:
