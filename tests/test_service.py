@@ -180,7 +180,7 @@ async def test_voice_answer_survives_tts_failure(
     from bot.speech import SpeechError
 
     class BrokenSpeech(FakeSpeech):
-        async def synthesize(self, text, mp3_path):
+        async def synthesize(self, text, mp3_path, **kwargs):
             raise SpeechError("Azure упал")
 
     service = TeacherService(config, db, BrokenSpeech(), FakeSpeech())

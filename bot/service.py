@@ -75,6 +75,8 @@ class TurnResult:
     translated: bool = False
     #: Разовая подсказка вдогонку ответу. Пусто, когда подсказывать нечего.
     hint: str = ""
+    spoken_translation: str = ""
+    tone: str = "neutral"
 
 
 class TeacherService:
@@ -153,6 +155,8 @@ class TeacherService:
         return TurnResult(
             text=render_reply(reply, include_conversation=not voice_only),
             spoken_text=reply.reply,
+            spoken_translation=reply.reply_ru if profile.translate_replies else "",
+            tone=reply.tone,
             voice_enabled=profile.voice_replies,
             voice_only=voice_only,
             translated=bool(reply.reply_ru) and not voice_only,
@@ -334,7 +338,7 @@ class TeacherService:
         return assessment
 
     async def voice_answer(
-        self, user_id: int, text: str, workdir: Path
+        self, user_id: int, text: str, workdir: Path, *, translation: str = "", tone: str = "neutral"
     ) -> Path | None:
         """Озвучить разговорную часть ответа. None — если озвучка не удалась."""
         text = (text or "").strip()
@@ -343,7 +347,7 @@ class TeacherService:
         raw_path = workdir / f"answer{self._speech.tts_suffix}"
         ogg_path = workdir / "answer.ogg"
         try:
-            chars = await self._speech.synthesize(text, raw_path)
+            chars = await self._speech.synthesize(text, raw_path, translation=translation, tone=tone)
             await to_ogg_opus(raw_path, ogg_path, self._config.ffmpeg_bin)
         except (SpeechError, AudioError, OSError) as exc:
             log.error("Озвучка не удалась: %s", exc)

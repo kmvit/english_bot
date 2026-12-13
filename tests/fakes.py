@@ -150,7 +150,7 @@ class FakeSpeech:
             raise SpeechError("Azure недоступен")
         return replace(self.assessment, duration_sec=duration_sec)
 
-    async def synthesize(self, text: str, out_path: Path) -> int:
+    async def synthesize(self, text: str, out_path: Path, *, translation="", tone="neutral") -> int:
         self.synthesized.append(text)
         out_path.write_bytes(b"fake-audio")
         return len(text)

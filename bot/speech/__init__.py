@@ -18,6 +18,7 @@ WHISPER = "whisper"
 AZURE = "azure"
 PIPER = "piper"
 KOKORO = "kokoro"
+FISH = "fish"
 NONE = "none"
 AUTO = "auto"
 
@@ -92,9 +93,16 @@ class Speech:
     async def assess(self, wav_path: Path, duration_sec: float = 0.0) -> Assessment:
         return await self._recognizer.assess(wav_path, duration_sec)
 
-    async def synthesize(self, text: str, out_path: Path) -> int:
+    async def synthesize(
+        self, text: str, out_path: Path, *, translation: str = "", tone: str = "neutral"
+    ) -> int:
         if self._synthesizer is None:
             raise TTSUnavailable("синтез речи не настроен")
+        if self.synthesizer_name == FISH:
+            from .fish import FishSynthesizer
+
+            assert isinstance(self._synthesizer, FishSynthesizer)
+            return await self._synthesizer.synthesize(text, out_path, translation=translation, tone=tone)
         return await self._synthesizer.synthesize(text, out_path)
 
 
@@ -123,6 +131,13 @@ def _build_synthesizer(config: Config) -> Synthesizer | None:
     if choice == AZURE:
         log.warning("TTS_BACKEND=azure, но ключи Azure не заданы — голосовые ответы выключены")
         return None
+    if choice == FISH:
+        if not config.fish_api_key:
+            log.warning("TTS_BACKEND=fish без FISH_API_KEY — голосовые ответы выключены")
+            return None
+        from .fish import FishSynthesizer
+
+        return FishSynthesizer(config)
     if choice == KOKORO:
         from .kokoro import KokoroSynthesizer
 

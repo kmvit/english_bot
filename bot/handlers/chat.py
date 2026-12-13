@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
+from html import escape
 from pathlib import Path
 
 from aiogram import F, Router
@@ -76,10 +77,16 @@ async def _reply_turn(
             bot=message.bot, chat_id=message.chat.id
         ):
             voice_path = await service.voice_answer(
-                user_id, result.spoken_text, Path(tmp)
+                user_id, result.spoken_text, Path(tmp),
+                translation=result.spoken_translation, tone=result.tone,
             )
         if voice_path is not None:
             await message.answer_voice(FSInputFile(voice_path))
+        elif result.voice_only:
+            fallback = escape(result.spoken_text)
+            if result.spoken_translation:
+                fallback += "\n\n🇷🇺 " + escape(result.spoken_translation)
+            await message.answer(fallback)
 
 
 async def _start_topic(

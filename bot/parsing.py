@@ -13,6 +13,8 @@ from typing import Any
 
 FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
 
+VOICE_TONES = ("neutral", "warm", "curious", "surprised", "amused", "encouraging", "serious", "sympathetic")
+
 REPLY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -62,6 +64,7 @@ REPLY_SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
             },
         },
+        "tone": {"type": "string", "enum": list(VOICE_TONES)},
         "reply_ru": {
             "type": "string",
             "description": "Русский перевод reply; пустая строка, если перевод не нужен.",
@@ -88,6 +91,7 @@ REPLY_SCHEMA: dict[str, Any] = {
     "required": [
         "reply",
         "reply_ru",
+        "tone",
         "corrections",
         "pronunciation",
         "new_errors",
@@ -200,6 +204,7 @@ class TeacherReply:
     #: Приглашение развернуть ответ. Пусто, когда короткий ответ был уместен.
     expand: str = ""
     raw_json_ok: bool = True
+    tone: str = "neutral"
 
 
 def _strip_fence(text: str) -> str:
@@ -356,6 +361,7 @@ def parse_teacher_reply(text: str) -> TeacherReply:
         new_errors=new_errors,
         new_words=new_words,
         reply_ru=reply_ru,
+        tone=payload["tone"] if payload.get("tone") in VOICE_TONES else "neutral",
         expand=expand,
         raw_json_ok=True,
     )

@@ -10,6 +10,7 @@ python-dotenv==1.0.1
 # SOCKS-прокси для Telegram и OpenRouter (ssh-туннель)
 aiohttp-socks>=0.10
 socksio>=1.0
+httpx>=0.28,<1
 
 # Нужен только при SPEECH_BACKEND=azure или TTS_BACKEND=azure
 azure-cognitiveservices-speech==1.41.1

@@ -65,7 +65,10 @@ class Config:
 
     # --- речь ---
     speech_backend: str = "whisper"      # whisper | azure
-    tts_backend: str = "auto"            # auto | azure | kokoro | piper | none
+    tts_backend: str = "auto"            # auto | fish | azure | kokoro | piper | none
+    fish_api_key: str = field(default="", repr=False)
+    fish_voice_en: str = "933563129e564b19a115bedd57b7406a"
+    fish_voice_ru: str = "911cdc7841634850ba72d88f5ed8c576"
     whisper_model: str = "small"
     whisper_device: str = "cpu"
     whisper_compute_type: str = "int8"
@@ -143,6 +146,9 @@ def load_config() -> Config:
         whisper_device=os.getenv("WHISPER_DEVICE", "cpu"),
         whisper_compute_type=os.getenv("WHISPER_COMPUTE_TYPE", "int8"),
         whisper_cpu_threads=_int("WHISPER_CPU_THREADS", 0),
+        fish_api_key=_opt("FISH_API_KEY") or "",
+        fish_voice_en=_opt("FISH_VOICE_EN") or Config.fish_voice_en,
+        fish_voice_ru=_opt("FISH_VOICE_RU") or Config.fish_voice_ru,
         piper_voice=os.getenv("PIPER_VOICE", "en_US-lessac-medium"),
         piper_model_dir=Path(os.getenv("PIPER_MODEL_DIR", "data/voices")),
         kokoro_voice=os.getenv("KOKORO_VOICE", "af_bella"),
