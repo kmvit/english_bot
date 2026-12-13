@@ -211,7 +211,7 @@ async def test_correct_answer_postpones_the_error(db: Database):
     await db.record_errors(USER, [("grammar", "артикли")])
     error = (await db.top_errors(USER))[0]
 
-    await db.record_drill_result(error.id, correct=True)
+    await db.record_drill_result(USER, error.id, correct=True)
 
     assert await db.errors_due_for_drill(USER) == []
     updated = (await db.top_errors(USER))[0]
@@ -224,16 +224,16 @@ async def test_wrong_answer_resets_streak(db: Database):
     await db.record_errors(USER, [("grammar", "артикли")])
     error = (await db.top_errors(USER))[0]
 
-    await db.record_drill_result(error.id, correct=True)
-    await db.record_drill_result(error.id, correct=True)
-    await db.record_drill_result(error.id, correct=False)
+    await db.record_drill_result(USER, error.id, correct=True)
+    await db.record_drill_result(USER, error.id, correct=True)
+    await db.record_drill_result(USER, error.id, correct=False)
 
     assert (await db.top_errors(USER))[0].drill_streak == 0
 
 
 async def test_drill_result_for_missing_error_is_ignored(db: Database):
     await db.ensure_profile(USER)
-    await db.record_drill_result(9999, correct=True)  # не должно бросить
+    await db.record_drill_result(USER, 9999, correct=True)  # не должно бросить
 
 
 # --- беглость ---
@@ -298,7 +298,7 @@ async def test_word_is_not_deleted_for_another_user(db: Database):
 async def test_recalled_word_comes_back_later(db: Database):
     word_id = await db.save_word(USER, "grab", "схватить", None, "asked")
 
-    await db.record_word_drill_result(word_id, correct=True)
+    await db.record_word_drill_result(USER, word_id, correct=True)
 
     word = (await db.recent_words(USER))[0]
     assert word.drill_streak == 1
@@ -308,17 +308,29 @@ async def test_recalled_word_comes_back_later(db: Database):
 
 async def test_forgotten_word_resets_the_streak(db: Database):
     word_id = await db.save_word(USER, "grab", "схватить", None, "asked")
-    await db.record_word_drill_result(word_id, correct=True)
+    await db.record_word_drill_result(USER, word_id, correct=True)
 
-    await db.record_word_drill_result(word_id, correct=False)
+    await db.record_word_drill_result(USER, word_id, correct=False)
 
     assert (await db.recent_words(USER))[0].drill_streak == 0
 
 
 async def test_never_drilled_words_go_first(db: Database):
     old = await db.save_word(USER, "commute", "поездка", None, "tutor")
-    await db.record_word_drill_result(old, correct=False)
+    await db.record_word_drill_result(USER, old, correct=False)
     await db.save_word(USER, "grab", "схватить", None, "asked")
 
     due = await db.words_due_for_drill(USER, limit=1)
     assert [w.word for w in due] == ["grab"]
+
+
+async def test_cannot_change_another_students_drill(db):
+    await db.ensure_profile(USER)
+    await db.record_errors(USER, [("grammar", "articles")])
+    error = (await db.top_errors(USER))[0]
+    word = await db.save_word(USER, "sun", "солнце", None, "asked")
+    await db.record_drill_result(USER + 1, error.id, True)
+    await db.record_word_drill_result(USER + 1, word, True)
+    assert (await db.top_errors(USER))[0].drill_streak == 0
+    assert (await db.recent_words(USER))[0].seen_count == 0
+    assert await db.delete_word(USER + 1, word) is None

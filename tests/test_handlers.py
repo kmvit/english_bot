@@ -1258,3 +1258,32 @@ async def test_settings_teacher_buttons(dispatcher, telegram_bot, session, db):
         assert len(await db.get_history(USER, 10)) == 1
         menu = session.messages()[-1].reply_markup
         assert [b.text for b in menu.inline_keyboard[0] if b.text.startswith("✓")] == [f"✓ {label}"]
+
+
+async def test_public_telegram_private_chats_only(config, db, session, telegram_bot):
+    from dataclasses import replace
+    from bot.middlewares import AllowedUserMiddleware
+
+    config = replace(config, public_access=True)
+    dp = Dispatcher(storage=MemoryStorage())
+    dp["config"] = config
+    dp["db"] = db
+    dp["service"] = TeacherService(config, db, FakeTeacher(), FakeSpeech())
+    guard = AllowedUserMiddleware(USER, public=True)
+    dp.message.outer_middleware(guard)
+    dp.callback_query.outer_middleware(guard)
+    dp.include_router(build_router())
+    group = text_update("/settings", STRANGER)
+    group["message"]["chat"] = {"type": "group", "id": -1000}
+    await dp.feed_raw_update(telegram_bot, group)
+    assert session.messages() == []
+    assert await db.get_profile(STRANGER) is None
+    await dp.feed_raw_update(telegram_bot, text_update("/settings", STRANGER, 2))
+    assert await db.get_profile(STRANGER) is not None
+    event = callback_update("cfg:model:gpt", STRANGER, update_id=3)
+    event["callback_query"]["message"]["chat"]["id"] = USER
+    await dp.feed_raw_update(telegram_bot, event)
+    assert (await db.get_profile(STRANGER)).teacher_model == "gemini"
+    await dp.feed_raw_update(telegram_bot, callback_update("cfg:model:gpt", STRANGER, update_id=4))
+    assert (await db.get_profile(STRANGER)).teacher_model == "gpt"
+    assert await db.get_profile(USER) is None

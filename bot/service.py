@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 from pathlib import Path
 
+from .access import metered
 from .assessment import Assessment
 from .config import Config
 from .costs import LLM, STT, TTS, TokenUsage, llm_cost, stt_cost, tts_cost
@@ -79,6 +80,8 @@ class TurnResult:
     hint: str = ""
     spoken_translation: str = ""
     tone: str = "neutral"
+    student_text: str = ""
+    feedback: str = ""
 
 
 class NoSpeech(SpeechError):
@@ -134,6 +137,7 @@ class TeacherService:
         # Ссылки на фоновые задачи: иначе сборщик мусора может их отменить.
         self._background: set[asyncio.Task] = set()
 
+    @metered
     async def handle_turn(
         self,
         user_id: int,
@@ -141,6 +145,7 @@ class TeacherService:
         history_entry: str,
         assessment: Assessment | None = None,
         *,
+        prompt: str | None = None,
         wav_path: Path | None = None,
         duration: float = 0.0,
     ) -> TurnResult:
@@ -150,6 +155,8 @@ class TeacherService:
         history = await self._db.get_history(user_id, self._config.history_limit)
         known = await self._db.recent_words(user_id, limit=KNOWN_WORDS_IN_PROMPT)
 
+        if prompt:
+            history.append({"role": "assistant", "content": prompt})
         teacher = self._teacher.for_profile(profile)
         words = [w.word for w in known]
         result = None
@@ -191,6 +198,8 @@ class TeacherService:
         reply = result.reply
         if not profile.translate_replies:
             reply.reply_ru = ""
+        if prompt:
+            await self._db.add_message(user_id, "assistant", prompt)
         await self._db.add_message(user_id, "user", history_entry)
         if reply.reply:
             await self._db.add_message(user_id, "assistant", reply.reply)
@@ -232,6 +241,8 @@ class TeacherService:
         voice_only = profile.voice_only and voice_enabled and bool(reply.reply)
         return TurnResult(
             text=render_reply(reply, include_conversation=not voice_only),
+            student_text=history_entry,
+            feedback=render_reply(reply, include_conversation=False),
             spoken_text=reply.reply,
             spoken_translation=reply.reply_ru if profile.translate_replies else "",
             tone=reply.tone,
@@ -254,6 +265,7 @@ class TeacherService:
 
     # --- действия по кнопкам под ответом --------------------------------
 
+    @metered
     async def translate_reply(self, user_id: int, reply_text: str) -> str:
         """Перевести ответ учителя на русский. Бросает LLMError."""
         profile = await self._db.ensure_profile(user_id)
@@ -261,6 +273,7 @@ class TeacherService:
         await self._log_llm(user_id, usage, model)
         return text
 
+    @metered
     async def explain_reply(self, user_id: int, reply_text: str) -> str:
         """Разобрать исправления подробнее. Бросает LLMError."""
         profile = await self._db.ensure_profile(user_id)
@@ -272,6 +285,7 @@ class TeacherService:
 
     # --- разбор выделенного фрагмента -----------------------------------
 
+    @metered
     async def lookup(
         self, user_id: int, fragment: str, context: str = "", question: str = ""
     ) -> tuple[Lookup, int] | None:
@@ -300,6 +314,7 @@ class TeacherService:
 
     # --- инициатива бота -------------------------------------------------
 
+    @metered
     async def daily_question(self, user_id: int) -> str:
         """Сгенерировать утренний вопрос с опорой на последние разговоры."""
         profile = await self._db.ensure_profile(user_id)
@@ -333,6 +348,7 @@ class TeacherService:
 
     # --- тренировка ошибок ----------------------------------------------
 
+    @metered
     async def start_drill(self, user_id: int, limit: int = 3) -> list[dict[str, Any]]:
         """Составить задания: ошибки, которые пора повторить, и слова из словаря.
 
@@ -382,6 +398,7 @@ class TeacherService:
 
         return _interleave(error_tasks, word_tasks)
 
+    @metered
     async def check_drill_answer(
         self, user_id: int, exercise: dict[str, Any], student_answer: str
     ) -> tuple[bool, str]:
@@ -394,9 +411,9 @@ class TeacherService:
         )
         await self._log_llm(user_id, usage, model)
         if exercise.get("word_id"):
-            await self._db.record_word_drill_result(int(exercise["word_id"]), correct)
+            await self._db.record_word_drill_result(user_id, int(exercise["word_id"]), correct)
         elif exercise.get("error_id"):
-            await self._db.record_drill_result(int(exercise["error_id"]), correct)
+            await self._db.record_drill_result(user_id, int(exercise["error_id"]), correct)
         return correct, feedback
 
     # --- голос ----------------------------------------------------------

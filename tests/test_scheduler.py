@@ -148,3 +148,19 @@ async def test_unknown_timezone_falls_back_to_utc(config: Config, db: Database):
     scheduler = Scheduler(replace(config, timezone="Мордор/Барад-Дур"), db, service, FakeBot())
 
     assert str(scheduler._tz) == "UTC"
+
+
+async def test_public_daily_questions_are_personal(config, db):
+    config = replace(config, public_access=True)
+    bot = FakeBot()
+    service = TeacherService(config, db, FakeTeacher(), FakeSpeech(can_speak=False))
+    scheduler = Scheduler(config, db, service, bot)
+    for uid in (2, 3, 4):
+        await db.ensure_profile(uid)
+    await db.update_profile(2, daily_time="10:00")
+    await db.update_profile(3, daily_time="15:00")
+    await scheduler.tick(datetime(2026, 9, 21, 11, 0, tzinfo=MSK))
+    assert [uid for uid, _ in bot.messages] == [2]
+    await scheduler.tick(datetime(2026, 9, 21, 16, 0, tzinfo=MSK))
+    assert [uid for uid, _ in bot.messages] == [2, 3]
+    assert not await db.get_history(4, 10)

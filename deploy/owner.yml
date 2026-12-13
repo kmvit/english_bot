@@ -1,0 +1,47 @@
+# Применять вместе с docker-compose.yml только на хосте vpn.
+services:
+  bot:
+    environment:
+      MINIAPP_URL: https://54.37.18.238:8443/
+      PUBLIC_ACCESS: "false"
+      BILLING_ENABLED: "false"
+  certificate:
+    image: certbot/certbot:v5.4.0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - tls:/etc/letsencrypt
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        certbot certonly --standalone -n --agree-tos --register-unsafely-without-email \
+          --preferred-profile shortlived --ip-address 54.37.18.238 --cert-name english-miniapp \
+          --keep-until-expiring || { sleep 3600; exit 1; }
+        while sleep 21600; do
+          certbot renew --cert-name english-miniapp --no-random-sleep-on-renew || true
+        done
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /etc/letsencrypt/live/english-miniapp/fullchain.pem"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+  miniapp:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      certificate:
+        condition: service_healthy
+    ports:
+      - "8443:8443"
+    volumes:
+      - tls:/etc/letsencrypt:ro
+      - ./deploy/miniapp.conf:/etc/nginx/conf.d/default.conf:ro
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        (while sleep 3600; do nginx -s reload || true; done) &
+        exec nginx -g 'daemon off;'
+volumes:
+  tls:

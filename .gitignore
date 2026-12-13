@@ -6,3 +6,6 @@ venv/
 data/
 .pytest_cache/
 .DS_Store
+
+backups/
+:memory:.ses

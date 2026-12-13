@@ -31,6 +31,7 @@ COMMANDS = [
     BotCommand(command="mistakes", description="мои частые ошибки"),
     BotCommand(command="words", description="мой словарь"),
     BotCommand(command="progress", description="динамика произношения"),
+    BotCommand(command="plan", description="тариф и остаток ответов"),
     BotCommand(command="cost", description="расходы за месяц"),
     BotCommand(command="voice", description="голосовые ответы on/off"),
     BotCommand(command="reset", description="очистить историю диалога"),
@@ -79,7 +80,7 @@ async def run(config: Config) -> None:
     dispatcher["db"] = db
     dispatcher["service"] = service
 
-    guard = AllowedUserMiddleware(config.allowed_user_id)
+    guard = AllowedUserMiddleware(config.allowed_user_id, public=config.public_access)
     dispatcher.message.outer_middleware(guard)
     dispatcher.callback_query.outer_middleware(guard)
     dispatcher.include_router(build_router())
@@ -99,8 +100,22 @@ async def run(config: Config) -> None:
     scheduler = Scheduler(config, db, service, bot)
     scheduler_task = asyncio.create_task(scheduler.run())
 
+    billing_runner = None
+    if config.billing_enabled and config.site_url:
+        from aiohttp import web
+        from .billing import Payments, website
+
+        billing_runner = web.AppRunner(website(Payments(config, db)), access_log=None)
+        await billing_runner.setup()
+        await web.TCPSite(billing_runner, "0.0.0.0", 8081).start()
+
+    web_runner = None
+    if config.miniapp_url:
+        from .miniapp import start_miniapp
+
+        web_runner = await start_miniapp(bot, config, db, service)
     await bot.set_my_commands(COMMANDS)
-    profile = await db.get_profile(config.allowed_user_id)
+    profile = None if config.public_access else await db.get_profile(config.allowed_user_id)
     gemini = profile is None or profile.teacher_model == "gemini"
     log.info(
         "Бот запущен. Прокси: %s | модель: %s | распознавание: %s (произношение: %s) | озвучка: %s",
@@ -117,6 +132,10 @@ async def run(config: Config) -> None:
     try:
         await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types())
     finally:
+        if billing_runner:
+            await billing_runner.cleanup()
+        if web_runner:
+            await web_runner.cleanup()
         scheduler_task.cancel()
         await asyncio.gather(scheduler_task, return_exceptions=True)
         await db.close()

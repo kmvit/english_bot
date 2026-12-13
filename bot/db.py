@@ -1,6 +1,7 @@
 """Слой SQLite: профиль, история диалога, ошибки, баллы произношения, расходы."""
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -21,6 +22,31 @@ CREATE TABLE IF NOT EXISTS profile (
     updated_at        TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS daily_usage (
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    trial INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_daily_usage_day ON daily_usage(day);
+CREATE TABLE IF NOT EXISTS pro_orders (
+    payload TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    rub INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    charge TEXT UNIQUE,
+    confirmation TEXT,
+    canceled INTEGER,
+    paid INTEGER,
+    refunded INTEGER
+);
+CREATE TABLE IF NOT EXISTS web_codes (
+    user_id INTEGER PRIMARY KEY,
+    digest TEXT NOT NULL UNIQUE,
+    expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON pro_orders(user_id);
 CREATE TABLE IF NOT EXISTS messages (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,
@@ -94,6 +120,12 @@ DRILL_INTERVALS = (1, 2, 4, 9, 21)
 # Столбцы, появившиеся после первого запуска. Пересоздавать таблицы нельзя —
 # в базе живой прогресс ученика, поэтому недостающее добавляется на месте.
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("profile", "blocked", "INTEGER NOT NULL DEFAULT 0"),
+    ("profile", "gift_until", "INTEGER NOT NULL DEFAULT 0"),
+    ("profile", "paid_until", "INTEGER NOT NULL DEFAULT 0"),
+    ("profile", "ref_code", "TEXT"),
+    ("profile", "referred_by", "INTEGER"),
+    ("profile", "display_name", "TEXT"),
     ("profile", "daily_time", "TEXT"),
     ("profile", "daily_last_sent", "TEXT"),
     ("profile", "weekly_last_sent", "TEXT"),
@@ -145,6 +177,7 @@ class Profile:
     daily_time: str | None = None
     daily_last_sent: str | None = None
     weekly_last_sent: str | None = None
+    display_name: str | None = None
 
     @property
     def is_onboarded(self) -> bool:
@@ -202,16 +235,35 @@ class Database:
 
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)
+        self.quota_lock = asyncio.Lock()
         self._conn: aiosqlite.Connection | None = None
 
     async def connect(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = await aiosqlite.connect(self.path)
         self._conn.row_factory = aiosqlite.Row
+        await self._conn.create_function("casefold", 1, str.casefold, deterministic=True)
         await self._conn.execute("PRAGMA journal_mode=WAL")
         await self._conn.execute("PRAGMA foreign_keys=ON")
         await self._conn.executescript(SCHEMA)
         await self._migrate()
+        await self.conn.executescript("""
+            UPDATE profile SET ref_code=lower(hex(randomblob(12))) WHERE ref_code IS NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_ref_code ON profile(ref_code);
+            CREATE INDEX IF NOT EXISTS idx_inviter ON profile(referred_by);
+            CREATE TRIGGER IF NOT EXISTS activate_pro AFTER UPDATE OF paid ON pro_orders
+            WHEN OLD.paid IS NULL AND NEW.paid IS NOT NULL
+            BEGIN
+                UPDATE profile SET paid_until = max(paid_until, NEW.paid) + 2592000
+                WHERE user_id = NEW.user_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS revoke_payment AFTER UPDATE OF refunded ON pro_orders
+            WHEN OLD.refunded IS NULL AND NEW.refunded IS NOT NULL
+            BEGIN
+                UPDATE profile SET paid_until = max(0, paid_until - 2592000)
+                WHERE user_id = NEW.user_id;
+            END;
+        """)
         await self._conn.commit()
 
     async def _migrate(self) -> None:
@@ -236,17 +288,26 @@ class Database:
 
     # --- профиль -------------------------------------------------------
 
-    async def ensure_profile(self, user_id: int) -> Profile:
+    async def ensure_profile(self, user_id: int, *, invitation: str | None = None) -> Profile:
         now = _ts()
         await self.conn.execute(
-            "INSERT INTO profile (user_id, created_at, updated_at) VALUES (?, ?, ?) "
-            "ON CONFLICT(user_id) DO NOTHING",
-            (user_id, now, now),
+            "INSERT INTO profile (user_id, created_at, updated_at, referred_by, ref_code) "
+            "VALUES (?, ?, ?, (SELECT user_id FROM profile WHERE ref_code=? AND user_id!=? "
+            "AND blocked=0), lower(hex(randomblob(12)))) ON CONFLICT(user_id) DO NOTHING",
+            (user_id, now, now, invitation, user_id),
         )
         await self.conn.commit()
         profile = await self.get_profile(user_id)
         assert profile is not None
         return profile
+
+    async def due_daily_users(self, day: str, clock: str) -> list[int]:
+        async with self.conn.execute(
+            "SELECT user_id FROM profile WHERE blocked=0 AND daily_time IS NOT NULL AND daily_time <= ? "
+            "AND (daily_last_sent IS NULL OR daily_last_sent != ?)",
+            (clock, day),
+        ) as cursor:
+            return [r["user_id"] for r in await cursor.fetchall()]
 
     async def get_profile(self, user_id: int) -> Profile | None:
         async with self.conn.execute(
@@ -257,6 +318,7 @@ class Database:
             return None
         return Profile(
             user_id=row["user_id"],
+            display_name=row["display_name"],
             level=row["level"],
             interests=row["interests"],
             native_language=row["native_language"],
@@ -274,6 +336,7 @@ class Database:
 
     async def update_profile(self, user_id: int, **fields: Any) -> None:
         allowed = {
+            "display_name",
             "level",
             "interests",
             "native_language",
@@ -408,10 +471,10 @@ class Database:
             rows = await cursor.fetchall()
         return [self._error_stat(row) for row in rows]
 
-    async def record_drill_result(self, error_id: int, correct: bool) -> None:
+    async def record_drill_result(self, user_id: int, error_id: int, correct: bool) -> None:
         """Интервальное повторение: справился — следующий раз нескоро, нет — завтра."""
         async with self.conn.execute(
-            "SELECT drill_streak FROM errors WHERE id = ?", (error_id,)
+            "SELECT drill_streak FROM errors WHERE id = ? AND user_id = ?", (error_id, user_id)
         ) as cursor:
             row = await cursor.fetchone()
         if row is None:
@@ -419,8 +482,8 @@ class Database:
         streak = (row["drill_streak"] or 0) + 1 if correct else 0
         due = utc_now() + timedelta(days=DRILL_INTERVALS[min(streak, len(DRILL_INTERVALS) - 1)])
         await self.conn.execute(
-            "UPDATE errors SET drill_streak = ?, drill_due = ? WHERE id = ?",
-            (streak, _ts(due), error_id),
+            "UPDATE errors SET drill_streak = ?, drill_due = ? WHERE id = ? AND user_id = ?",
+            (streak, _ts(due), error_id, user_id),
         )
         await self.conn.commit()
 
@@ -618,10 +681,10 @@ class Database:
             rows = await cursor.fetchall()
         return [self._vocab_word(row) for row in rows]
 
-    async def record_word_drill_result(self, word_id: int, correct: bool) -> None:
+    async def record_word_drill_result(self, user_id: int, word_id: int, correct: bool) -> None:
         """Слово вспомнили — следующий раз нескоро; забыли — завтра снова."""
         async with self.conn.execute(
-            "SELECT drill_streak FROM vocabulary WHERE id = ?", (word_id,)
+            "SELECT drill_streak FROM vocabulary WHERE id = ? AND user_id = ?", (word_id, user_id)
         ) as cursor:
             row = await cursor.fetchone()
         if row is None:
@@ -630,8 +693,8 @@ class Database:
         due = utc_now() + timedelta(days=DRILL_INTERVALS[min(streak, len(DRILL_INTERVALS) - 1)])
         await self.conn.execute(
             "UPDATE vocabulary SET drill_streak = ?, drill_due = ?, "
-            "seen_count = seen_count + 1, last_seen = ? WHERE id = ?",
-            (streak, _ts(due), _ts(), word_id),
+            "seen_count = seen_count + 1, last_seen = ? WHERE id = ? AND user_id = ?",
+            (streak, _ts(due), _ts(), word_id, user_id),
         )
         await self.conn.commit()
 
@@ -650,6 +713,18 @@ class Database:
         ) as cursor:
             row = await cursor.fetchone()
         return int(row["n"]) if row else 0
+
+    async def voice_days(self, user_id: int, since: datetime, tz) -> dict[str, int]:
+        """Число голосовых по местным календарным дням ученика."""
+        counts: dict[str, int] = {}
+        async with self.conn.execute(
+            "SELECT created_at FROM pronunciation WHERE user_id = ? AND created_at >= ?",
+            (user_id, _ts(since.astimezone(timezone.utc))),
+        ) as cursor:
+            async for row in cursor:
+                day = datetime.fromisoformat(row["created_at"]).astimezone(tz).date().isoformat()
+                counts[day] = counts.get(day, 0) + 1
+        return counts
 
     async def activity_since(self, user_id: int, since: datetime) -> dict[str, int]:
         """Чем ученик занимался за период — для недельной сводки."""

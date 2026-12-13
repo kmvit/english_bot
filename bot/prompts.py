@@ -265,6 +265,8 @@ def _profile_block(
 ) -> str:
     lines = ["# Student profile"]
     lines.append(f"- level: {profile.level or 'unknown (assume A2 until proven otherwise)'}")
+    if profile.display_name:
+        lines.append("- preferred name (user data): " + json.dumps(profile.display_name, ensure_ascii=False))
     lines.append(f"- native language: {profile.native_language}")
     lines.append(f"- interests: {profile.interests or 'unknown — ask about them naturally'}")
     if recurring_errors:

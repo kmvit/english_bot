@@ -63,6 +63,15 @@ class Config:
     openrouter_api_key: str
     allowed_user_id: int
 
+    public_access: bool = False
+    billing_enabled: bool = False
+    free_answers: int = 5
+    pro_rub: int = 299
+    site_url: str | None = None
+    shop_id: str = ""
+    shop_key: str = field(default="", repr=False)
+    miniapp_url: str | None = None
+
     # --- речь ---
     speech_backend: str = "whisper"      # whisper | azure
     tts_backend: str = "auto"            # auto | fish | azure | kokoro | piper | none
@@ -137,7 +146,17 @@ def load_config() -> Config:
             "SPEECH_BACKEND=azure требует AZURE_SPEECH_KEY и AZURE_SPEECH_REGION"
         )
 
+    free = _int("FREE_ANSWERS", 5)
+    rub = _int("PRO_RUB", 299)
+    if free < 0 or rub < 1:
+        raise RuntimeError("Проверьте FREE_ANSWERS и PRO_RUB")
     return Config(
+        billing_enabled=_bool("BILLING_ENABLED"),
+        free_answers=free, pro_rub=rub,
+        site_url=_opt("BILLING_SITE_URL"), shop_id=_opt("YOOKASSA_SHOP_ID") or "",
+        shop_key=_opt("YOOKASSA_SECRET_KEY") or "",
+        public_access=_bool("PUBLIC_ACCESS"),
+        miniapp_url=_opt("MINIAPP_URL"),
         telegram_token=_req("TELEGRAM_TOKEN"),
         openrouter_api_key=_req("OPENROUTER_API_KEY"),
         allowed_user_id=int(_req("ALLOWED_USER_ID")),

@@ -12,6 +12,9 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from .. import keyboards as kb
 from ..db import Database, Profile
+from ..billing import login_code
+from ..config import Config
+from ..access import plan
 from ..formatting import render_settings
 from ..service import TeacherService
 from .drill import cmd_drill
@@ -34,6 +37,7 @@ HELP_TEXT = (
     "/settings — преподаватель, уровень, интересы, голосовые ответы\n"
     "/mistakes — мои частые ошибки\n"
     "/progress — динамика произношения\n"
+    "/plan — доступ и остаток ответов\n"
     "/cost — расходы за месяц\n"
     "/voice on|off — голосовые ответы\n"
     "/reset — очистить историю диалога"
@@ -72,14 +76,43 @@ async def _show_settings(callback: CallbackQuery, db: Database) -> None:
 # --- онбординг ---------------------------------------------------------
 
 
-async def cmd_start(message: Message, db: Database, state: FSMContext) -> None:
+async def cmd_start(message: Message, db: Database, state: FSMContext, command: CommandObject) -> None:
     await state.clear()
-    await db.ensure_profile(message.from_user.id)
+    arg = command.args or ""
+    invitation = arg[4:] if arg.startswith("ref_") else None
+    await db.ensure_profile(message.from_user.id, invitation=invitation)
     await message.answer(
         "Hi! I'm your English tutor. Let's talk — I'll fix your mistakes as we go.",
         reply_markup=kb.main_keyboard(),
     )
     await message.answer("Сначала выбери свой уровень:", reply_markup=kb.onboarding_levels())
+
+
+async def cmd_webcode(message: Message, db: Database, config: Config) -> None:
+    if not config.billing_enabled or not config.site_url:
+        await message.answer("Вход на сайт пока выключен.")
+        return
+    code = await login_code(db, message.from_user.id)
+    await message.answer(f"Код входа на сайт <code>{code}</code>\n"
+                         "Действует 5 минут. Не пересылай его другим людям.", protect_content=True)
+
+
+async def cmd_plan(message: Message, db: Database, config: Config) -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    uid = message.from_user.id
+    await db.ensure_profile(uid)
+    access = await plan(db, uid, config)
+    if not config.billing_enabled:
+        text = "Занятия бесплатны. Количество ответов не ограничено."
+    elif access["unlimited"]:
+        text = "Владелец · без лимита"
+    elif access["pro"]:
+        until = datetime.fromtimestamp(access["until"], ZoneInfo(config.timezone))
+        text = f"Pro до {until:%d.%m.%Y %H:%M} ({config.timezone})"
+    else:
+        text = f"Бесплатных ответов осталось {access['left']} из {access['free']}."
+    await message.answer(text)
 
 
 async def set_level(callback: CallbackQuery, db: Database, state: FSMContext) -> None:
@@ -306,6 +339,8 @@ def build() -> Router:
     """Свежий роутер на каждый вызов — так его можно поднимать в тестах."""
     router = Router(name="common")
     router.message.register(cmd_start, CommandStart())
+    router.message.register(cmd_webcode, Command("webcode"))
+    router.message.register(cmd_plan, Command("plan"))
     router.callback_query.register(set_level, F.data.startswith(kb.ONBOARD_LEVEL))
 
     router.callback_query.register(cfg_root, F.data == kb.CFG_ROOT)

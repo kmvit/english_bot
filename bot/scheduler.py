@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from aiogram import Bot
 from aiogram.types import FSInputFile
 
+from .access import AccessDenied
 from .audio import AudioError
 from .config import Config
 from .db import Database
@@ -67,7 +68,18 @@ class Scheduler:
             await asyncio.sleep(TICK_SECONDS)
 
     async def tick(self, now: datetime) -> None:
-        profile = await self._db.get_profile(self._config.allowed_user_id)
+        owner = self._config.allowed_user_id
+        users = {owner}
+        if self._config.public_access:
+            users.update(await self._db.due_daily_users(now.date().isoformat(), now.strftime("%H:%M")))
+        for uid in users:
+            try:
+                await self._tick_user(uid, now)
+            except Exception:
+                log.exception("Не удалось выполнить расписание ученика")
+
+    async def _tick_user(self, uid: int, now: datetime) -> None:
+        profile = await self._db.get_profile(uid)
         if profile is None:
             return
 
@@ -85,7 +97,8 @@ class Scheduler:
 
         weekly_at = parse_time(self._config.weekly_time)
         if (
-            weekly_at is not None
+            uid == self._config.allowed_user_id
+            and weekly_at is not None
             and now.weekday() == self._config.weekly_weekday
             and now.time() >= weekly_at
             and profile.weekly_last_sent != today
@@ -96,6 +109,8 @@ class Scheduler:
     async def _send_daily(self, user_id: int) -> None:
         try:
             question = await self._service.daily_question(user_id)
+        except AccessDenied:
+            return
         except LLMError as exc:
             log.warning("Утренний вопрос не составлен: %s", exc)
             return

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>На слух · Английский</title>
+<link rel="stylesheet" href="/app.css">
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <strong><span data-icon="wave"></span>На слух</strong>
+  <button id="settings" aria-label="Настройки"><span id="model">Настройки</span><span data-icon="sliders"></span></button>
+</header>
+<div id="notice" role="alert" hidden></div>
+<div id="loading">Загружаю занятия…</div>
+<section id="home" hidden>
+ <div class="row"><h1>Практика на сегодня</h1><b id="level"></b></div>
+ <figure>
+ <img src="/trip.svg" width="400" height="210" alt="Горное озеро и домик у тропы">
+ <figcaption>Поездка в горы</figcaption>
+ </figure>
+ <div class="lesson-nav"><button id="previous" data-icon="left" aria-label="Предыдущая фраза"></button><span id="lessonIndex">Фраза 1 из 2</span><button id="next" data-icon="right" aria-label="Следующая фраза"></button></div>
+ <div class="player">
+ <button id="play" aria-label="Прослушать фразу Sarah" data-icon="play"></button>
+ <div class="track"><div class="row"><b>Sarah</b><small id="time">0:04</small></div><canvas width="620" height="65" id="wave"></canvas></div>
+ <button id="speed" aria-label="Скорость воспроизведения">1×</button>
+ </div>
+ <h2 lang="en">Wait, really? You went there on your own? How did it go?</h2>
+ <button id="translate"><span data-icon="volume"></span><span id="toggleLabel">Показать перевод</span></button>
+ <div id="translation" hidden><p>Подожди, серьёзно? Ты сам туда поехал? Ну и как всё прошло?</p><button id="kira" data-icon="volume" aria-label="Прослушать перевод Киры"></button></div>
+ <details><summary><span data-icon="book"></span>Разобрать фразу<span data-icon="down"></span></summary>
+ <p><b>On your own</b> — самостоятельно или в одиночку. Здесь Sarah спрашивает, с кем ты путешествовал.</p>
+ <p><b>How did it go?</b> — «Как всё прошло?» После <i>did</i> используем <i>go</i>, даже когда речь о прошлом.</p></details>
+ <button class="primary" id="start"><span data-icon="mic"></span>Ответить Sarah</button>
+ <button id="daily"><span data-icon="chart"></span><span id="today"></span><span data-icon="right"></span></button>
+</section>
+<section id="chat" hidden>
+ <div class="row"><h1>Разговор</h1><button id="history">История</button></div>
+ <div id="thread" aria-live="polite"></div>
+ <div id="compose">
+  <div id="recording" hidden><span id="elapsed"></span><button id="cancel">Отменить</button><button id="finish">Стоп</button></div>
+  <div id="review" hidden><audio controls id="own"></audio><div class="row"><button id="discard">Удалить</button><button id="submitVoice">Отправить<span data-icon="send"></span></button></div></div>
+  <form id="form">
+   <input id="text" maxlength="2000" autocomplete="off" placeholder="Напиши по-английски" aria-label="Твоя реплика">
+   <button id="send" type="submit" data-icon="send" aria-label="Отправить" hidden></button>
+   <button id="mic" type="button" data-icon="mic" aria-label="Записать голосовое"></button>
+  </form>
+  <small id="hint" role="status"></small>
+ </div>
+</section>
+<section id="stats" hidden>
+ <h1>Мой прогресс</h1>
+ <h3>Голосовые за неделю</h3>
+ <div id="chart"></div>
+ <div class="metrics" id="metrics"></div>
+ <h3>Что повторить</h3><div id="errors"></div>
+ <h3>Последние слова</h3><div id="words"></div>
+</section>
+<section id="account" hidden>
+ <h1 id="accountTitle">Мой профиль</h1>
+ <div class="identity">
+  <div id="avatar" aria-hidden="true"></div>
+  <div><h3 id="person"></h3><span id="signIn"></span></div>
+ </div>
+ <div id="accountSummary">
+  <button id="accountStats"><strong id="myTurns">0</strong>реплик</button>
+  <button id="accountWords"><strong id="myWords">0</strong>слов в словаре</button>
+ </div>
+ <button id="manage" hidden>Управление приложением<span data-icon="right"></span></button>
+ <div id="allowance">
+  <div class="row"><b id="tariff"></b><button id="sync" aria-label="Обновить статус">Обновить</button></div>
+  <div id="meter"></div>
+  <small id="conditions"></small>
+ </div>
+ <details id="invite" hidden><summary>Пригласить друзей<span data-icon="down"></span></summary>
+  <p id="invites"></p><input id="link" readonly aria-label="Ссылка на приглашение">
+  <button id="copy">Скопировать ссылку</button>
+ </details>
+ <form id="profileForm">
+  <label for="nickname">Как тебя называть?</label>
+  <input id="nickname" maxlength="48" autocomplete="off">
+  <label for="myLevel">Английский</label>
+  <select id="myLevel">
+   <option value="A1">A1 · Начинаю с нуля</option>
+   <option value="A2">A2 · Говорю простыми фразами</option>
+   <option value="B1">B1 · Общаюсь на знакомые темы</option>
+   <option value="B2">B2 · Свободно общаюсь</option>
+   <option value="C1">C1 · Обсуждаю сложные темы</option>
+  </select>
+  <label for="interests">О чём хочешь говорить?</label>
+  <textarea id="interests" rows="2" maxlength="500" placeholder="Например, путешествия, кино и работа"></textarea>
+  <small>Выбранное имя и темы попадут в запрос к преподавателю.</small>
+  <button id="saveProfile" class="primary" type="submit">Сохранить</button>
+  <small id="saveStatus" role="status"></small>
+ </form>
+ <button id="preferences"><span data-icon="sliders"></span>Настройки занятий<span data-icon="right"></span></button>
+ <details><summary>Мои данные<span data-icon="down"></span></summary>
+ <p id="privacy"></p>
+ <p>В базе остаются тексты диалогов, словарь, ошибки и статистика. Временные записи удаляются после обработки. Gemini получает аудио через OpenRouter, GPT — расшифровку. При озвучке текст ответа получает речевой сервис.</p>
+ </details>
+</section>
+<section id="admin" hidden>
+ <div class="row"><h1>Управление</h1><button id="reloadAdmin">Обновить</button></div>
+ <div class="summary"><small>Активных за 7 дней</small><strong id="active"></strong><p id="returning"></p><div id="activity"></div></div>
+ <div class="metrics" id="adminStats"></div>
+ <small>Активность — хотя бы один ответ преподавателя. Возвращались — занимались в разные дни недели. Суммы показаны за 7 дней.</small>
+ <h3>Ученики</h3>
+ <form id="search"><input type="search" id="query" placeholder="Имя или Telegram ID" maxlength="80"><button>Найти</button></form>
+ <p id="adminStatus" role="status"></p><div id="people"></div>
+ <div class="row"><button id="prevUsers">Назад</button><button id="moreUsers">Ещё</button></div>
+</section>
+<nav hidden>
+ <button data-tab="home"><span data-icon="home"></span>Главная</button>
+ <button data-tab="chat"><span data-icon="talk"></span>Разговор</button>
+ <button data-tab="stats"><span data-icon="chart"></span>Прогресс</button>
+ <button data-tab="account"><span data-icon="person"></span>Профиль</button>
+</nav>
+</main>
+<dialog id="confirm"><h2 id="actionTitle"></h2><p id="actionText"></p><div class="row"><button id="no">Отмена</button><button id="yes">Подтвердить</button></div></dialog>
+<dialog id="past"><div class="row"><h2>История</h2><button id="closePast" data-icon="close" aria-label="Закрыть"></button></div><div id="pastList"></div></dialog>
+<dialog id="prefs">
+ <div class="row"><h2>Настройки</h2><button id="close" aria-label="Закрыть" data-icon="close"></button></div>
+ <h3>Преподаватель</h3>
+ <div class="switch"><button data-model="gemini">Gemini</button><button data-model="gpt">GPT-4.1</button></div>
+ <p id="explain"></p>
+ <label>Уровень<select id="levelChoice"><option disabled value="">Выбери</option><option>A1</option><option>A2</option><option>B1</option><option>B2</option><option>C1</option></select></label>
+ <label>Манера<select id="styleChoice"><option value="neutral">Ровная</option><option value="casual">Свободная, с матом</option><option value="savage">Жёсткая, с матом</option></select></label>
+ <label>Русский перевод<input id="ruChoice" type="checkbox"></label>
+ <label>Голосовые ответы<input id="voiceChoice" type="checkbox"></label>
+ <label>Только голос<input id="onlyChoice" type="checkbox"></label>
+ <p id="envInfo"></p>
+</dialog>
+</body></html>
