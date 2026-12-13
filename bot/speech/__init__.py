@@ -95,7 +95,7 @@ class Speech:
 
     async def synthesize(
         self, text: str, out_path: Path, *, translation: str = "", tone: str = "neutral",
-        voice_en: str = "sarah", voice_ru: str = "kira",
+        voice_en: str = "sarah", voice_ru: str = "kira", speed: float = 1.0,
     ) -> int:
         if self._synthesizer is None:
             raise TTSUnavailable("синтез речи не настроен")
@@ -105,7 +105,7 @@ class Speech:
             assert isinstance(self._synthesizer, FishSynthesizer)
             return await self._synthesizer.synthesize(
                 text, out_path, translation=translation, tone=tone,
-                voice_en=voice_en, voice_ru=voice_ru,
+                voice_en=voice_en, voice_ru=voice_ru, speed=speed,
             )
         return await self._synthesizer.synthesize(text, out_path)
 

@@ -108,7 +108,6 @@ class Config:
     db_path: Path = Path("data/bot.db")
     history_limit: int = 20
     max_voice_seconds: int = 60
-    level_check_every: int = 50
     ffmpeg_bin: str = "ffmpeg"
     log_level: str = "INFO"
     # Ответ короче этого числа слов — повод предложить развернуть мысль.
@@ -188,7 +187,6 @@ def load_config() -> Config:
         db_path=Path(os.getenv("DB_PATH", "data/bot.db")),
         history_limit=_int("HISTORY_LIMIT", 20),
         max_voice_seconds=_int("MAX_VOICE_SECONDS", 60),
-        level_check_every=_int("LEVEL_CHECK_EVERY", 50),
         ffmpeg_bin=os.getenv("FFMPEG_BIN", "ffmpeg"),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         short_answer_words=_int("SHORT_ANSWER_WORDS", 4),

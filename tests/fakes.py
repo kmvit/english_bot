@@ -93,7 +93,7 @@ class FakeTeacher:
         ]
         return exercises, TokenUsage(input_tokens=40, output_tokens=20), "openai/test-model"
 
-    async def lookup(self, fragment, context="", question=""):
+    async def lookup(self, fragment, context="", question="", *, level=None):
         self.lookup_calls.append(
             {"fragment": fragment, "context": context, "question": question}
         )
@@ -155,7 +155,7 @@ class FakeSpeech:
             raise SpeechError("Azure недоступен")
         return replace(self.assessment, duration_sec=duration_sec)
 
-    async def synthesize(self, text: str, out_path: Path, *, translation="", tone="neutral", voice_en="sarah", voice_ru="kira") -> int:
+    async def synthesize(self, text: str, out_path: Path, *, translation="", tone="neutral", voice_en="sarah", voice_ru="kira", speed=1.0) -> int:
         self.synthesized.append(text)
         out_path.write_bytes(b"fake-audio")
         return len(text)

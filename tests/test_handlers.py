@@ -67,7 +67,7 @@ class FakeSession(BaseSession):
 def no_ffmpeg(monkeypatch):
     """Озвучка проверяется отдельно: здесь ffmpeg подменён заглушкой."""
 
-    async def fake_to_ogg(src, dst, ffmpeg_bin="ffmpeg"):
+    async def fake_to_ogg(src, dst, ffmpeg_bin="ffmpeg", *, speed=1.0):
         dst.write_bytes(b"fake-ogg")
         return dst
 

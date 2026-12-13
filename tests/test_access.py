@@ -16,7 +16,7 @@ from .test_miniapp import request
 
 
 async def test_trial_shared_reset_failure_and_races(db, config):
-    config = replace(config, public_access=True, billing_enabled=True, level_check_every=100)
+    config = replace(config, public_access=True, billing_enabled=True)
     teacher = FakeTeacher()
     service = TeacherService(config, db, teacher, FakeSpeech())
     app = create_app(config, db, service)

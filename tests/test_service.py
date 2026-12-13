@@ -155,7 +155,7 @@ async def test_voice_answer_converts_and_logs_chars(
     service = TeacherService(config, db, FakeTeacher(), speech)
     await db.ensure_profile(USER)
 
-    async def fake_convert(src: Path, dst: Path, ffmpeg_bin: str = "ffmpeg") -> Path:
+    async def fake_convert(src: Path, dst: Path, ffmpeg_bin: str = "ffmpeg", *, speed=1.0) -> Path:
         dst.write_bytes(b"fake-ogg")
         return dst
 
@@ -190,40 +190,17 @@ async def test_voice_answer_survives_tts_failure(
     assert await db.usage_since(USER, month_start()) == []
 
 
-async def test_level_check_runs_after_n_messages(config: Config, db: Database):
-    """config.level_check_every == 3: третий ход должен запустить проверку."""
+@pytest.mark.parametrize("chosen", ["A1", "A2", "B1", "B2", "C1", None])
+async def test_only_student_changes_level(config, db, chosen):
     teacher = FakeTeacher(level="B2")
     service = TeacherService(config, db, teacher, FakeSpeech())
-
-    for index in range(config.level_check_every):
-        await service.handle_turn(USER, f"turn {index}", f"turn {index}")
-    await service.wait_background()
-
-    assert len(teacher.level_calls) == 1
+    await db.ensure_profile(USER)
+    await db.update_profile(USER, level=chosen, messages_total=49)
+    await service.handle_turn(USER, "hi", "hi")
+    await service.handle_turn(USER, "hello", "hello")
     profile = await db.get_profile(USER)
-    assert profile is not None
-    assert profile.level == "B2"
-    assert profile.level_checked_at_message == config.level_check_every
-
-    # Следующий ход не должен запускать проверку снова.
-    await service.handle_turn(USER, "one more", "one more")
-    await service.wait_background()
-    assert len(teacher.level_calls) == 1
-
-
-async def test_level_check_failure_does_not_break_turn(config: Config, db: Database):
-    class BrokenLevel(FakeTeacher):
-        async def assess_level(self, messages):
-            raise LLMError("нет связи")
-
-    service = TeacherService(config, db, BrokenLevel(), FakeSpeech())
-    for index in range(config.level_check_every):
-        result = await service.handle_turn(USER, f"t{index}", f"t{index}")
-        assert result.text
-
-    await service.wait_background()
-    profile = await db.get_profile(USER)
-    assert profile is not None and profile.level is None
+    assert profile.messages_total == 51 and profile.level == chosen
+    assert not teacher.level_calls
 
 
 # --- режим Whisper: без оценки произношения и без оплаты распознавания ---
@@ -259,7 +236,7 @@ async def test_local_tts_is_free(config: Config, db: Database, tmp_path, monkeyp
     service = TeacherService(config, db, FakeTeacher(), speech)
     await db.ensure_profile(USER)
 
-    async def fake_convert(src: Path, dst: Path, ffmpeg_bin: str = "ffmpeg") -> Path:
+    async def fake_convert(src: Path, dst: Path, ffmpeg_bin: str = "ffmpeg", *, speed=1.0) -> Path:
         dst.write_bytes(b"fake-ogg")
         return dst
 

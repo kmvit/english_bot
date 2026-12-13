@@ -45,13 +45,14 @@ class FishSynthesizer:
 
     async def synthesize(
         self, text: str, out_path: Path, *, translation: str = "", tone: str = "neutral",
-        voice_en: str = "sarah", voice_ru: str = "kira",
+        voice_en: str = "sarah", voice_ru: str = "kira", speed: float = 1.0,
     ) -> int:
         cfg = self.config
         voice = EN_VOICES[voice_en][1] if voice_en in EN_VOICES and voice_en != "sarah" else cfg.fish_voice_en
         ru = RU_VOICES[voice_ru][1] if voice_ru in RU_VOICES and voice_ru != "kira" else cfg.fish_voice_ru
         if re.search("[А-Яа-яЁё]", text) and not re.search("[A-Za-z]", text):
             voice = ru
+            speed = 1.0
             translation = ""
         async with httpx.AsyncClient(
             headers={"Authorization": f"Bearer {cfg.fish_api_key}", "model": "s3-pro-free"},
@@ -74,7 +75,11 @@ class FishSynthesizer:
             source.write_bytes(result)
             args.extend(["-i", str(source)])
             chars += len(translation if index else text)
+        # Меняем только английскую дорожку без изменения высоты голоса.
         if translation and isinstance(results[-1], bytes):
-            args.extend(["-filter_complex", "[0:a]apad=pad_dur=0.55[en];[en][1:a]concat=n=2:v=0:a=1"])
+            args.extend(["-filter_complex",
+                         f"[0:a]atempo={speed},apad=pad_dur=0.55[en];[en][1:a]concat=n=2:v=0:a=1"])
+        elif speed != 1.0:
+            args.extend(["-af", f"atempo={speed}"])
         await _run_ffmpeg(cfg.ffmpeg_bin, [*args, "-ac", "1", str(out_path)])
         return chars

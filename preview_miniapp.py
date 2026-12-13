@@ -118,7 +118,6 @@ async def preview():
     async def cleanup(app):
         if runner:
             await runner.cleanup()
-        await service.wait_background()
         await db.close()
         await teacher.close()
 

@@ -9,8 +9,9 @@ from aiogram.types import (
 )
 
 from .db import Profile
+from .levels import LEVELS as LEVEL_RULES
 
-LEVELS = ("A1", "A2", "B1", "B2", "C1")
+LEVELS = tuple(LEVEL_RULES)
 LEVEL_HINTS = {
     "A1": "только начал",
     "A2": "простые фразы",

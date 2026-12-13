@@ -64,5 +64,5 @@ async def test_voice_selection_reaches_synthesizer(config, db, tmp_path, monkeyp
     service = TeacherService(config, db, FakeTeacher(), speech)
     await service.voice_answer(1, "Hi", tmp_path, translation="Привет")
     assert speech.synthesize.await_args.kwargs == dict(
-        translation="Привет", tone="neutral", voice_en="emma", voice_ru="egor"
+        translation="Привет", tone="neutral", voice_en="emma", voice_ru="egor", speed=0.85
     )

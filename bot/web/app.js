@@ -52,7 +52,7 @@ const practices=[
 ];
 let practice=practices[0];
 function pick(n){
-  stopAll();practice=practices[n];player.src=clipFor("en",practice.key).src;translationAudio.src=clipFor("ru",practice.key).src;player.playbackRate=1;$('speed').textContent='1×';
+  stopAll();practice=practices[n];player.src=clipFor("en",practice.key).src;translationAudio.src=clipFor("ru",practice.key).src;setRate(player,state.speed);
   $('lessonIndex').textContent='Фраза '+(n+1)+' из 2';
   document.querySelector('figcaption').textContent=practice.title;
   document.querySelector('#home h2').textContent=practice.text;
@@ -73,7 +73,15 @@ function draw(){
 for(const a of [player,translationAudio])for(const event of ['play','pause','ended','timeupdate'])a.addEventListener(event,draw);
 $('wave').onclick=e=>{if(player.duration)player.currentTime=e.offsetX/e.target.clientWidth*player.duration};
 $('play').onclick=()=>listen(player);$('kira').onclick=()=>listen(translationAudio);
-$('speed').onclick=()=>{const r=player.playbackRate;player.playbackRate=r===1?.8:r===.8?.65:1;$('speed').textContent=String(player.playbackRate).replace('.',',')+'×'};
+function setRate(audio,rate){
+  audio.defaultPlaybackRate=rate;
+  audio.playbackRate=rate;
+  if(audio===player)$('speed').textContent=String(rate).replace('.',',')+'×';
+}
+$('speed').onclick=()=>{
+  const rates=[...new Set([state.speed,1,.8,.65])];
+  setRate(player,rates[(rates.indexOf(player.playbackRate)+1)%rates.length]);
+};
 $('translate').onclick=()=>{translationAudio.pause();$('translation').hidden=!$('translation').hidden;$('toggleLabel').textContent=$('translation').hidden?'Показать перевод':'Скрыть перевод'};
 // Пример — только для прослушивания. В историю он не попадает.
 const examples={
@@ -95,7 +103,7 @@ function previewTone(key){
   tone=key;
   $('scene').dataset.tone=key;
   toneButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tone===key)));
-  sample.src=clipFor('en',key).src;
+  sample.src=clipFor('en',key).src;setRate(sample,state.speed);
   sampleRu.src=clipFor('ru',key).src;
   const [en,ru]=examples[key]||examples.neutral;
   $('sampleText').textContent=en;
@@ -199,7 +207,8 @@ $('preferences').onclick=()=>$('settings').click();
 $('accountStats').onclick=()=>show('stats');
 $('accountWords').onclick=()=>{show('stats');$('words').scrollIntoView({block:'center'})};
 function update(s){
-  const changed=!state||s.style!==state.style||s.partner.en!==state.partner.en||s.partner.ru!==state.partner.ru;
+  if(state&&s.level!==state.level)$('myLevel').value=s.level||'A2';
+  const changed=!state||s.speed!==state.speed||s.style!==state.style||s.partner.en!==state.partner.en||s.partner.ru!==state.partner.ru;
   state=s;
   if(changed){
     pick(practices.indexOf(practice));
@@ -217,6 +226,7 @@ function update(s){
   $('explain').textContent=s.model==='gemini'?'Gemini 3.1 Flash-Lite получает текст и аудио через OpenRouter.':'GPT получает текст после распознавания голосового.';
   document.querySelectorAll('[data-model]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.model===s.model));
   $('levelChoice').value=s.level||'';
+  $('levelInfo').textContent='Английская речь · '+String(s.speed).replace('.',',')+'×. Уровень меняешь только ты.';
   $('ruChoice').checked=s.translation;$('voiceChoice').checked=s.voice;$('onlyChoice').checked=s.only;
   $('onlyChoice').disabled=!s.voice;
   $('envInfo').textContent=local?'Локальный режим. История хранится в тестовой базе на Mac.':'Настройки общие с чатом в Telegram.';
@@ -270,7 +280,7 @@ $('daily').onclick=()=>show('stats');
 $('start').onclick=()=>{
   if(!busy&&!clip&&lesson!==practice.key){
     lesson=practice.key;$('thread').replaceChildren();const el=bubble(document.querySelector('#home h2').textContent);
-    const a=node('audio','');a.controls=true;a.src=clipFor('en',practice.key).src;el.append(a);
+    const a=node('audio','');a.controls=true;a.src=clipFor('en',practice.key).src;setRate(a,state.speed);el.append(a);
     const starter=practice.key==='trip'?'I went there…':'I felt…';
     const help=node('button','Начать с «'+starter+'»','starter');
     help.onclick=()=>{
@@ -489,6 +499,7 @@ async function auditionClip(btn,src){
   stopAll();pausePreview();
   audition.src=src;
   try{
+    setRate(audition,btn.closest('#ruList')?1:state.speed);
     await audition.play();
     playingButton=btn;
     icon(btn.querySelector('[data-icon]'),'pause')

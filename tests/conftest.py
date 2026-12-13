@@ -19,7 +19,6 @@ def config(tmp_path) -> Config:
         llm_fallback_model="openai/test-mini",
         db_path=tmp_path / "test.db",
         history_limit=6,
-        level_check_every=3,
         prices=Prices(),
     )
 

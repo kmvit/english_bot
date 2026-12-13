@@ -12,6 +12,7 @@ from typing import Any, Sequence
 
 from .assessment import Assessment
 from .db import ErrorStat, Profile
+from .levels import guidance
 
 NEUTRAL_ROLE = "You are a friendly, patient personal English tutor talking to one student in a Telegram chat."
 
@@ -78,7 +79,7 @@ TEACHER_SYSTEM = """<<ROLE>> You're the student's AI conversation partner. Speak
 <<PRONUNCIATION>>
 
 # Vocabulary difficulty
-- Match your own vocabulary and sentence length to the student's level: A1-A2 short simple sentences and the 1000 most common words; B1-B2 normal everyday speech with some idioms; C1 natural, unrestricted.
+- Follow the specific English level rules in the student profile, even when the student uses more advanced words.
 - You may introduce one new useful word per turn if it fits naturally. When you do, list it in `new_words` with a short Russian meaning and the example sentence you used it in. Do not list words the student already knows or words from the "words already introduced" list.
 - Reuse words from that list when they fit: a word met three times in real conversation sticks, a word met once does not.
 
@@ -153,7 +154,7 @@ Answer with exactly one token from: A1, A2, B1, B2, C1. No explanation."""
 
 DAILY_QUESTION_SYSTEM = """You open the day's conversation with an English learner, unprompted.
 
-Write ONE message: a greeting of at most four words, then a single question that invites a real answer, not yes or no. Rules:
+Write ONE message: a greeting of at most four words, then a single question. For A1 allow yes/no, otherwise invite a fuller answer. Rules:
 - English only, matched to the student's level.
 - Build on what they talked about recently when there is something to build on — refer to it specifically ("How did the trip to your parents go?"), not vaguely.
 - If there is nothing recent, ask about their interests or plans for the day.
@@ -166,7 +167,7 @@ For each mistake you are given, write exactly one sentence that contains that mi
 - The sentence must sound like something this student would plausibly say — same topics, same level of vocabulary.
 - Put in exactly ONE error, the one described. No second mistakes, no typos, no unnatural word order beyond the error itself.
 - Do not mark, capitalise or hint where the error is.
-- 6 to 12 words. Keep it speakable, not bookish.
+- For A1 use 3 to 6 words, otherwise 6 to 12 words. Keep it speakable, not bookish.
 - `answer` is the same sentence with only that error fixed, everything else untouched.
 - `focus` is a two-to-four word Russian label for what is being practised, e.g. "артикль перед существительным".
 
@@ -186,7 +187,7 @@ WORD_DRILL_SYSTEM = """You write gap-fill exercises that make an English learner
 For each word you are given, write exactly one sentence where that word is the only word that fits, and replace it with ___. Rules:
 - The gap must be recoverable: the rest of the sentence has to point at this word and no other synonym. A sentence where five words would fit teaches nothing.
 - Everything around the gap is correct English at the student's level. No second gap, no mistakes to find.
-- 6 to 12 words. Something this student might actually say, on their own topics.
+- For A1 use 3 to 6 words, otherwise 6 to 12 words. Something this student might actually say, on their own topics.
 - Never put the word itself, or a word with the same root, anywhere else in the sentence.
 - `answer` is the full sentence with the gap filled in, in the form the sentence requires.
 - `focus` is the word with its short Russian meaning, e.g. "grab — схватить".
@@ -291,6 +292,7 @@ def _profile_block(
         "- translation of your reply: "
         + ("on — fill `reply_ru`" if profile.translate_replies else "off — leave `reply_ru` empty")
     )
+    lines.append(guidance(profile.level))
     return "\n".join(lines)
 
 
@@ -330,6 +332,12 @@ def is_short_answer(text: str, limit: int) -> bool:
     return 0 < words <= limit
 
 
+def voice_guidance(profile: Profile) -> str:
+    style = profile.tutor_style if profile.tutor_style in STYLE_ROLES else "neutral"
+    preference = json.dumps(profile.custom_style, ensure_ascii=False) if style == "custom" else ""
+    return f"{STYLE_ROLES[style]} {preference}\n{guidance(profile.level)}"
+
+
 def build_daily_turn(
     level: str | None, interests: str | None, recent: Sequence[str]
 ) -> str:
@@ -341,6 +349,7 @@ def build_daily_turn(
         lines.extend(f"- {m}" for m in recent)
     else:
         lines.append("No recent messages — this is a fresh start.")
+    lines.append(guidance(level))
     return "\n".join(lines)
 
 
@@ -350,6 +359,7 @@ def build_drill_turn(
     listed = "\n".join(f"{i}. {m}" for i, m in enumerate(mistakes, 1))
     return (
         f"Student level: {level or 'A2'}. Interests: {interests or 'unknown'}.\n"
+        f"{guidance(level, dialogue=False)}\n"
         f"Mistakes to practise:\n{listed}"
     )
 
@@ -363,6 +373,7 @@ def build_word_drill_turn(
     )
     return (
         f"Student level: {level or 'A2'}. Interests: {interests or 'unknown'}.\n"
+        f"{guidance(level, dialogue=False)}\n"
         f"Words to recall:\n{listed}"
     )
 
@@ -388,7 +399,7 @@ def build_drill_check_turn(sentence: str, answer: str, student: str, focus: str)
 def build_explain_turn(reply_text: str, level: str | None) -> str:
     language = "Russian" if (level or "A2") in ("A1", "A2") else "English"
     return (
-        f"Explain this tutor message to the student in {language}:\n\n{reply_text}"
+        f"For English examples: {guidance(level, dialogue=False)}\nExplain this tutor message to the student in {language}:\n\n{reply_text}"
     )
 
 

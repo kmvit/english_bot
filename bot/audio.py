@@ -48,13 +48,16 @@ async def ogg_to_wav(src: Path, dst: Path, ffmpeg_bin: str = "ffmpeg") -> Path:
     return dst
 
 
-async def to_ogg_opus(src: Path, dst: Path, ffmpeg_bin: str = "ffmpeg") -> Path:
+async def to_ogg_opus(
+    src: Path, dst: Path, ffmpeg_bin: str = "ffmpeg", *, speed: float = 1.0
+) -> Path:
     """Любой аудиофайл -> ogg/opus 48 kHz mono, как требует Telegram для voice."""
     await _run_ffmpeg(
         ffmpeg_bin,
         [
             "-i",
             str(src),
+            *(["-af", f"atempo={speed}"] if speed != 1.0 else []),
             "-c:a",
             "libopus",
             "-b:a",

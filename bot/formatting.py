@@ -6,6 +6,7 @@ from typing import Sequence
 
 from .db import ErrorStat, FluencyStat, ProgressStat, Profile, VocabWord
 from .parsing import Lookup, TeacherReply
+from .levels import rules
 
 TELEGRAM_LIMIT = 4096
 
@@ -219,6 +220,7 @@ def render_lookup(card: Lookup) -> str:
 
 def render_settings(profile: Profile) -> str:
     voice = "включены" if profile.voice_replies else "выключены"
+    speed = str(rules(profile.level).speed).replace(".", ",")
     teacher = (
         "Gemini 3.1 Flash-Lite получает аудио через OpenRouter."
         if profile.teacher_model == "gemini"
@@ -229,7 +231,8 @@ def render_settings(profile: Profile) -> str:
         f"{teacher}\n\n"
         f"Уровень: {_e(profile.level or 'не задан')}\n"
         f"Интересы: {_e(profile.interests or 'не заданы')}\n"
-        f"Голосовые ответы: {voice}"
+        f"Голосовые ответы: {voice}\n"
+        f"Темп английской речи: {speed}×. Уровень меняешь только ты."
     )
 
 

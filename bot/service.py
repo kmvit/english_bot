@@ -13,7 +13,8 @@ from .access import metered
 from .assessment import Assessment
 from .config import Config
 from .costs import LLM, STT, TTS, TokenUsage, llm_cost, stt_cost, tts_cost
-from .db import Database, utc_now
+from .db import Database, Profile, utc_now
+from .levels import rules
 from .formatting import LOOKUP_HINT, render_reply, render_weekly_digest
 from .parsing import Lookup, TeacherReply
 from .prompts import (
@@ -24,9 +25,10 @@ from .prompts import (
     build_explain_turn,
     build_voice_turn,
     is_short_answer,
+    voice_guidance,
 )
 from .llm import LLMError, Teacher
-from .speech import Speech, SpeechError
+from .speech import FISH, Speech, SpeechError
 from .audio import AudioError, to_ogg_opus
 
 log = logging.getLogger(__name__)
@@ -55,7 +57,6 @@ def _mentions(text: str, word: str) -> bool:
         return False
     return re.search(rf"\b{re.escape(word)}\b", text, re.IGNORECASE) is not None
 
-LEVEL_CHECK_SAMPLE = 15
 #: Сколько ранее введённых слов показывать модели, чтобы она их переиспользовала.
 KNOWN_WORDS_IN_PROMPT = 25
 #: Сколько слов из словаря попадает в одну тренировку рядом с ошибками.
@@ -134,8 +135,34 @@ class TeacherService:
         self._db = db
         self._teacher = teacher
         self._speech = speech
-        # Ссылки на фоновые задачи: иначе сборщик мусора может их отменить.
-        self._background: set[asyncio.Task] = set()
+
+    async def _fit_reply(self, profile: Profile, reply: TeacherReply, *, daily: bool = False) -> None:
+        spec = rules(profile.level)
+        if not reply.reply or spec.fits(reply.reply):
+            return
+        translate = profile.translate_replies and not daily
+        reply.new_words.clear()
+        try:
+            en, ru, usage, model = await self._teacher.for_profile(profile).simplify(
+                profile, reply.reply, translate
+            )
+            await self._log_llm(profile.user_id, usage, model)
+            if spec.fits(en) and (ru or not translate):
+                reply.reply, reply.reply_ru = en, ru if translate else ""
+                return
+        except LLMError:
+            log.warning("Не удалось упростить реплику для %s", profile.level)
+        # Не режем предложение посередине и не отправляем устаревший перевод.
+        if daily:
+            reply.reply, reply.reply_ru = "Hi! How are you today?", ""
+        else:
+            en, ru = {
+                "savage": ("Damn. Tell me more. What happened?", "Блин. Расскажи ещё. Что случилось?"),
+                "casual": ("Hey, tell me more. What happened?", "Слушай, расскажи ещё. Что случилось?"),
+                "strict": ("Please say that again. Can you?", "Повтори, пожалуйста. Можешь?"),
+            }.get(profile.tutor_style, ("Can you tell me more?", "Можешь рассказать подробнее?"))
+            reply.reply, reply.reply_ru = en, ru if translate else ""
+            reply.tone = "curious"
 
     @metered
     async def handle_turn(
@@ -196,6 +223,7 @@ class TeacherService:
             await self._log_llm(user_id, result.usage, result.model)
 
         reply = result.reply
+        await self._fit_reply(profile, reply)
         if not profile.translate_replies:
             reply.reply_ru = ""
         if prompt:
@@ -233,7 +261,6 @@ class TeacherService:
             )
 
         total = await self._db.bump_messages_total(user_id)
-        self._maybe_schedule_level_check(user_id, profile.level_checked_at_message, total)
 
         # Без работающей озвучки режим «только голос» оставил бы ученика
         # вообще без ответа, поэтому он включается лишь вместе с ней.
@@ -295,7 +322,9 @@ class TeacherService:
         передумать и убрать слово. None — если модель ответила не по делу.
         """
         profile = await self._db.ensure_profile(user_id)
-        card, usage, model = await self._teacher.for_profile(profile).lookup(fragment, context, question)
+        card, usage, model = await self._teacher.for_profile(profile).lookup(
+            fragment, context, question, level=profile.level
+        )
         await self._log_llm(user_id, usage, model)
         if card is None:
             return None
@@ -320,12 +349,14 @@ class TeacherService:
         profile = await self._db.ensure_profile(user_id)
         recent = await self._db.recent_topics(user_id, limit=6)
         text, usage, model = await self._teacher.for_profile(profile).plain(
-            DAILY_QUESTION_SYSTEM,
+            DAILY_QUESTION_SYSTEM + "\n" + voice_guidance(profile),
             build_daily_turn(profile.level, profile.interests, recent),
             max_tokens=256,
         )
         await self._log_llm(user_id, usage, model)
-        text = text.strip()
+        question = TeacherReply(reply=text.strip())
+        await self._fit_reply(profile, question, daily=True)
+        text = question.reply
         if text:
             # Вопрос — часть беседы: без записи в историю ответ ученика
             # прилетит модели без контекста, на который он отвечает.
@@ -449,8 +480,11 @@ class TeacherService:
             chars = await self._speech.synthesize(
                 text, raw_path, translation=translation, tone=tone,
                 voice_en=profile.voice_en, voice_ru=profile.voice_ru,
+                speed=rules(profile.level).speed,
             )
-            await to_ogg_opus(raw_path, ogg_path, self._config.ffmpeg_bin)
+            # Fish уже изменил темп до добавления русского перевода.
+            tempo = 1.0 if self._speech.synthesizer_name == FISH else rules(profile.level).speed
+            await to_ogg_opus(raw_path, ogg_path, self._config.ffmpeg_bin, speed=tempo)
         except (SpeechError, AudioError, OSError) as exc:
             log.error("Озвучка не удалась: %s", exc)
             return None
@@ -459,36 +493,3 @@ class TeacherService:
         )
         await self._db.add_usage(user_id, kind=TTS, cost_usd=cost, chars=chars)
         return ogg_path
-
-    # --- периодическая оценка уровня ------------------------------------
-
-    def _maybe_schedule_level_check(
-        self, user_id: int, checked_at: int, total: int
-    ) -> None:
-        if total - checked_at < self._config.level_check_every:
-            return
-        # В фоне: ученик не должен ждать лишний запрос к модели.
-        task = asyncio.create_task(self._update_level(user_id, total))
-        self._background.add(task)
-        task.add_done_callback(self._background.discard)
-
-    async def wait_background(self) -> None:
-        """Дождаться фоновых задач (оценка уровня). Используется в тестах."""
-        while self._background:
-            await asyncio.gather(*tuple(self._background), return_exceptions=True)
-
-    async def _update_level(self, user_id: int, total: int) -> None:
-        try:
-            samples = await self._db.recent_user_messages(user_id, LEVEL_CHECK_SAMPLE)
-            profile = await self._db.ensure_profile(user_id)
-            level, usage, model = await self._teacher.for_profile(profile).assess_level(samples)
-            await self._log_llm(user_id, usage, model)
-            fields = {"level_checked_at_message": total}
-            if level:
-                fields["level"] = level
-            await self._db.update_profile(user_id, **fields)
-            log.info("Уровень ученика %s обновлён: %s", user_id, level)
-        except (LLMError, OSError) as exc:
-            log.warning("Оценка уровня не удалась: %s", exc)
-        except Exception:  # pragma: no cover - фон не должен ронять бота
-            log.exception("Непредвиденная ошибка при оценке уровня")

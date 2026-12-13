@@ -25,6 +25,7 @@ from .config import Config
 from .companions import CHARACTERS, EN_VOICES, RU_VOICES
 from .db import Database, utc_now
 from .llm import LLMError
+from .levels import LEVELS, rules
 from .prompts import build_text_turn, is_short_answer
 from .service import NoSpeech, TeacherService
 from .speech import SpeechError
@@ -59,6 +60,7 @@ async def dashboard(db: Database, uid: int, config: Config) -> dict:
     return {
         "access": await plan(db, uid, config),
         "name": profile.display_name, "interests": profile.interests or "",
+        "speed": rules(profile.level).speed,
         "level": profile.level, "model": profile.teacher_model,
         "partner": {"name": profile.partner_name, "custom": profile.custom_style,
                     "en": profile.voice_en, "ru": profile.voice_ru},
@@ -171,7 +173,7 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
             raise web.HTTPBadRequest()
         name = " ".join(body["name"].split())
         topics = " ".join(body["interests"].split())
-        if len(name) > 48 or len(topics) > 500 or body["level"] not in ("A1", "A2", "B1", "B2", "C1"):
+        if len(name) > 48 or len(topics) > 500 or body["level"] not in LEVELS:
             raise web.HTTPBadRequest()
         uid = request["uid"]
         await db.ensure_profile(uid)
@@ -201,7 +203,7 @@ def create_app(config: Config, db: Database, service: TeacherService, *, bot_nam
 
     async def settings(request):
         values = {"teacher_model": ("gemini", "gpt"), "tutor_style": tuple(k for k in CHARACTERS if k != "custom"),
-                  "level": ("A1", "A2", "B1", "B2", "C1")}
+                  "level": tuple(LEVELS)}
         try:
             body = await request.json()
         except ValueError:
