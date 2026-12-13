@@ -53,8 +53,33 @@ docker compose up -d --build
 
 ## Деплой на сервер
 
-Боевой сервер — Ubuntu с systemd, без Docker: так же развёрнуты соседние
-сервисы на той же машине, и лишний демон там не нужен.
+Продакшен — Ubuntu, SSH-алиас `vpn`, каталог `/opt/english_bot`.
+Бот запущен через Docker Compose (сервис `bot`, контейнер `english-bot`).
+Проверить ревизию и состояние:
+
+```bash
+ssh vpn 'cd /opt/english_bot && git status -sb && git rev-parse HEAD && sudo docker compose ps bot'
+```
+
+Для обновления опубликуйте проверенный коммит в `main`. На сервере задайте
+`REV` равным полному SHA этого коммита и выполните:
+
+```bash
+cd /opt/english_bot &&
+git fetch origin main &&
+test "$(git rev-parse origin/main)" = "${REV:?Укажите SHA релиза}" &&
+git merge --ff-only "$REV" &&
+test "$(git rev-parse HEAD)" = "$REV" &&
+sudo docker compose up -d --build bot &&
+sudo docker compose ps bot
+```
+
+Секреты берутся из серверного `.env`. В Git их не добавляют.
+
+### Альтернативная установка через systemd
+
+Скрипты `deploy/install.sh` и `deploy/deploy.sh` относятся к установке
+без Docker. На хосте `vpn` второй экземпляр бота запускать нельзя.
 
 Первичная установка (от root, сервер чистый):
 
